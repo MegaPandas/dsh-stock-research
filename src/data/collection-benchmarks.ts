@@ -14,6 +14,7 @@ import {
 } from "./eastmoney-kline.js";
 import { type XueqiuClient, xueqiuDate } from "./xueqiu.js";
 import { SINA_KLINE_ENDPOINT, sinaKlines } from "./sina-kline.js";
+import { yahooChart, yahooChartEndpoint } from "./yahoo-chart.js";
 import {
   TENCENT_KLINE_ENDPOINT,
   tencentKlines,
@@ -459,41 +460,26 @@ function yahooTask(
   window: Window,
 ): CollectionTask {
   const { start, end } = bounds(scope, asset, window);
-  const url = new URL(
-    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.yahooSymbol!)}`,
-  );
-  // London midnight is Sunday UTC during BST; include the preceding UTC day and filter by source dates.
-  url.search = new URLSearchParams({
-    interval: window.interval,
-    period1: String(Date.parse(`${addDays(start, -1)}T00:00:00.000Z`) / 1000),
-    period2: String(Date.parse(`${addDays(end, 1)}T00:00:00.000Z`) / 1000),
-  }).toString();
   return {
     id: `benchmark.${asset.id}.${window.id}`,
     dataset: "market",
     provider: "yahoo",
     enabledBy: ["benchmarks", "yahoo"],
-    endpoint: url.origin + url.pathname,
+    endpoint: yahooChartEndpoint(asset.yahooSymbol!),
     async run(signal) {
-      const response = parseSourceJson(
-        await http.getText(url, {
-          ...(signal && { signal }),
-          headers: { "User-Agent": "Mozilla/5.0" },
-        }),
+      const response = await yahooChart(
+        http,
+        {
+          symbol: asset.yahooSymbol!,
+          interval: window.interval,
+          // London midnight is Sunday UTC during BST; select by source dates after retrieval.
+          start: addDays(start, -1),
+          end,
+          fields: "close",
+        },
+        signal,
       );
-      const retrievedAt = new Date().toISOString();
-      const chart = sourceObject(response.chart, "chart");
-      if (chart.error !== null)
-        throw new ResearchError(
-          "SOURCE_UNAVAILABLE",
-          "Yahoo reported a benchmark chart error.",
-          { cause: chart.error },
-        );
-      const result = sourceArray(chart.result, "chart.result");
-      if (result.length !== 1)
-        sourceError("chart.result", "expected one benchmark chart");
-      const data = sourceObject(result[0], "chart.result[0]");
-      const meta = sourceObject(data.meta, "meta");
+      const { meta } = response;
       if (
         !(
           meta.symbol === asset.yahooSymbol ||
@@ -502,8 +488,7 @@ function yahooTask(
         ) ||
         meta.instrumentType !==
           (asset.assetType === "dollarIndex" ? "INDEX" : "CURRENCY") ||
-        meta.currency !== asset.currency ||
-        meta.dataGranularity !== window.interval
+        meta.currency !== asset.currency
       )
         sourceError(
           "meta",
@@ -528,23 +513,8 @@ function yahooTask(
           "expected a valid IANA timezone",
         );
       }
-      const timestamps = sourceArray(data.timestamp, "timestamp");
-      const indicators = sourceObject(data.indicators, "indicators");
-      const quote = sourceObject(
-        sourceArray(indicators.quote, "indicators.quote")[0],
-        "indicators.quote[0]",
-      );
-      const closes = sourceArray(quote.close, "quote.close");
-      if (closes.length !== timestamps.length)
-        sourceError(
-          "quote.close",
-          "source timestamps and closing rates must have equal lengths",
-        );
-      const rows = timestamps.map((timestamp, index) => {
-        if (typeof timestamp !== "number" || !Number.isFinite(timestamp))
-          sourceError("timestamp", "expected Unix seconds");
+      const rows = response.rows.map(({ timestamp, close }) => {
         const date = sourceDate(formatter.format(new Date(timestamp * 1000)));
-        const close = collectedNumber(closes[index], "close");
         if (close !== null && close <= 0)
           sourceError(
             "quote.close",
@@ -564,8 +534,8 @@ function yahooTask(
         asset,
         window,
         "yahoo",
-        url.href,
-        retrievedAt,
+        response.url,
+        response.retrievedAt,
         typeof meta.longName === "string" ? meta.longName : asset.name,
       );
       envelope.data.attributes!.sourceTimeZone = meta.exchangeTimezoneName;

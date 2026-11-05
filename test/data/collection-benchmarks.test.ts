@@ -759,6 +759,27 @@ describe("fixed benchmark market collection", () => {
     });
   });
 
+  it("ignores unselected Yahoo columns when publishing benchmark closing rates", async () => {
+    const { tasks, get } = setup();
+    get.mockResolvedValue(
+      JSON.stringify(
+        yahoo("1d", [1792710000], {
+          close: [6.68],
+          open: [1, 2],
+          high: "unused",
+          volume: [-1],
+        }),
+      ),
+    );
+    const result = await tasks
+      .find(
+        ({ id, provider }) =>
+          id === "benchmark.usdcny.daily" && provider === "yahoo",
+      )!
+      .run();
+    expect(result.data.rows[0]!.values).toEqual({ close: 6.68 });
+  });
+
   it("retains missing closing rates and rejects nonpositive rates", async () => {
     const { tasks, get } = setup();
     get.mockResolvedValue(

@@ -330,6 +330,16 @@ describe("daily market sources", () => {
     );
   });
 
+  it("rejects a Yahoo quote column that no longer aligns with timestamps", async () => {
+    const { adapter, get } = setup("yahoo");
+    const payload = JSON.parse(fixture("yahoo-nvda"));
+    payload.chart.result[0].indicators.quote[0].volume.pop();
+    get.mockResolvedValue(JSON.stringify(payload));
+    await expect(adapter.query(query(US_SECURITY))).rejects.toMatchObject({
+      code: "SOURCE_UNAVAILABLE",
+    });
+  });
+
   it("keeps Tencent null values missing and accepts a corporate-action suffix", async () => {
     const { adapter, get } = setup("tencent");
     get.mockResolvedValue(

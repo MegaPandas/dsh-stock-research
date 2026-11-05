@@ -9,7 +9,7 @@ import { pathToFileURL, URL } from "node:url";
 const baselinePath = process.argv[2];
 if (baselinePath === undefined)
   throw new Error(
-    "Usage: benchmark-kline-readers.mjs <baseline-core.mjs> [candidate-core.mjs]",
+    "Usage: benchmark-kline-readers.mjs <baseline-core.mjs> [candidate-core.mjs] [eastmoney|yahoo]",
   );
 const paths = [baselinePath, process.argv[3] ?? "dist/core.mjs"];
 const modules = await Promise.all(
@@ -50,7 +50,21 @@ const cases = [
     secid: "122.XAU",
     volume: undefined,
   },
+  { name: "yahoo-stock-query", symbol: "NVDA", volume: 123 },
+  {
+    name: "yahoo-fx-collection",
+    task: "benchmark.usdcny.daily",
+    symbol: "CNY=X",
+    close: 6.68,
+    volume: undefined,
+  },
 ];
+const selectedCases = cases.filter(
+  (scenario) =>
+    process.argv[4] === undefined ||
+    (scenario.secid === undefined ? "yahoo" : "eastmoney") === process.argv[4],
+);
+assert.ok(selectedCases.length > 0, "Select eastmoney or yahoo");
 
 function runner(core, scenario, dates) {
   const http = new core.HttpClient({
@@ -58,23 +72,80 @@ function runner(core, scenario, dates) {
     maxConcurrency: 1,
     minIntervalMs: 0,
   });
-  const [market, code] = scenario.secid.split(".");
-  const text = JSON.stringify({
-    rc: 0,
-    data: {
-      market: Number(market),
-      code,
-      name: "Fixed benchmark",
-      klines: dates.map((date) => `${date},80,82,83,79,123,456,5,2.5,2,0.5`),
-    },
-  });
+  const provider = scenario.secid === undefined ? "yahoo" : "eastmoney";
+  const [market, code] = scenario.secid?.split(".") ?? [];
+  const equity = scenario.task === undefined;
+  const text = JSON.stringify(
+    provider === "eastmoney"
+      ? {
+          rc: 0,
+          data: {
+            market: Number(market),
+            code,
+            name: "Fixed benchmark",
+            klines: dates.map(
+              (date) => `${date},80,82,83,79,123,456,5,2.5,2,0.5`,
+            ),
+          },
+        }
+      : {
+          chart: {
+            error: null,
+            result: [
+              {
+                meta: {
+                  symbol: scenario.symbol,
+                  currency: equity ? "USD" : "CNY",
+                  instrumentType: equity ? "EQUITY" : "CURRENCY",
+                  dataGranularity: "1d",
+                  exchangeTimezoneName: equity
+                    ? "America/New_York"
+                    : "Europe/London",
+                  longName: "Fixed benchmark",
+                },
+                timestamp: dates.map(
+                  (date) => Date.parse(`${date}T15:00:00Z`) / 1000,
+                ),
+                indicators: {
+                  quote: [
+                    {
+                      open: dates.map(() => 80),
+                      close: dates.map(() => scenario.close ?? 82),
+                      high: dates.map(() => 83),
+                      low: dates.map(() => 79),
+                      volume: dates.map(() => 123),
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+  );
   let requests = 0;
   http.forSource = () => http;
   http.getText = async () => {
     requests++;
     return text;
   };
-  const adapter = new core.EastmoneyMarketAdapter(http);
+  const adapter =
+    provider === "eastmoney"
+      ? new core.EastmoneyMarketAdapter(http)
+      : new core.YahooMarketAdapter(http);
+  const queryScope =
+    provider === "yahoo"
+      ? {
+          ...scope,
+          security: {
+            id: "US:NVDA",
+            market: "US",
+            symbol: "NVDA",
+            exchange: "NASDAQ",
+            currency: "USD",
+            timeZone: "America/New_York",
+          },
+        }
+      : scope;
   const tasks = core.createCollectionTaskFactory(
     http,
     () => {
@@ -82,22 +153,25 @@ function runner(core, scenario, dates) {
     },
     { secCiks: {} },
   )(scope, {
-    enabledSources: ["eastmoney-market", "benchmarks"],
+    enabledSources: ["eastmoney-market", "benchmarks", "yahoo"],
     freshness: { market: 86400000, fundamentals: 86400000, macro: 86400000 },
   });
   const task =
     scenario.task === undefined
       ? undefined
       : tasks.find(
-          ({ id, provider }) =>
-            id === scenario.task && provider === "eastmoney",
+          (task) => task.id === scenario.task && task.provider === provider,
         );
   if (scenario.task !== undefined) assert.ok(task);
   return {
     run:
       task === undefined
         ? () =>
-            adapter.query({ scope, startDate: dates[0], maxAgeMs: 86400000 })
+            adapter.query({
+              scope: queryScope,
+              startDate: dates[0],
+              maxAgeMs: 86400000,
+            })
         : () => task.run(),
     calls: () => requests,
     close: () => http.close(),
@@ -146,7 +220,7 @@ for (const inputRows of [60, 180, 720]) {
     if (date.getUTCDay() !== 0 && date.getUTCDay() !== 6)
       dates.unshift(date.toISOString().slice(0, 10));
   }
-  for (const scenario of cases) {
+  for (const scenario of selectedCases) {
     const runners = modules.map((core) => runner(core, scenario, dates));
     try {
       const results = await Promise.all(runners.map((entry) => entry.run()));
@@ -155,7 +229,7 @@ for (const inputRows of [60, 180, 720]) {
         const rows = result.data.bars ?? result.data.rows;
         assert.equal(rows.length, scenario.task === undefined ? inputRows : 60);
         const values = rows.at(-1).values ?? rows.at(-1);
-        assert.equal(values.close, 82);
+        assert.equal(values.close, scenario.close ?? 82);
         assert.equal(values.volume, scenario.volume);
       }
       for (let index = 0; index < warmup; index++)
