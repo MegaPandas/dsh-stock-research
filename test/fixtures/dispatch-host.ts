@@ -45,6 +45,7 @@ import { RunStore } from "../../src/runs/store.js";
 import { ArtifactService } from "../../src/services/artifact-submission/index.js";
 import { DecisionService } from "../../src/services/decisions.js";
 import { DigestService } from "../../src/services/digest/index.js";
+import { ExecutionControl } from "../../src/services/execution-control.js";
 import { CollectionRunService } from "../../src/services/collection-run/index.js";
 import { MemoryService } from "../../src/services/memory/index.js";
 import { NumberService } from "../../src/services/numbers/index.js";
@@ -342,11 +343,11 @@ export async function dispatchHost(
         ? [script.afterSave]
         : [],
   );
-  let bridge: DispatchBridge | undefined;
+  let control: ExecutionControl | undefined;
   async function close() {
     for (const gate of gates) gate.released.resolve();
     try {
-      await bridge?.close();
+      await control?.close();
     } finally {
       try {
         await ctx.fiber.dispose();
@@ -380,7 +381,11 @@ export async function dispatchHost(
         throw new Error("Unexpected fixture collection");
       },
     });
-    const actualBridge: DispatchBridge = (bridge = new DispatchBridge(
+    const actualControl = (control = new ExecutionControl(runs, [
+      digests,
+      collectionRuns,
+    ]));
+    const actualBridge = new DispatchBridge(
       ctx,
       runs,
       sessions,
@@ -399,24 +404,25 @@ export async function dispatchHost(
           tools: [save],
         };
       },
+      actualControl,
+    );
+    const serviceOperations = createServiceTaskOperations(
       digests,
-      collectionRuns,
-    ));
+      decisions,
+      actualControl,
+    );
     const writeTools = [
       ...createWriteTools({ artifacts, memory }, bindings, {
         freshness: { market: 0, fundamentals: 0, macro: 0 },
         secCiks: {},
       }),
-      ...createServiceTaskTools(
-        createServiceTaskOperations(actualBridge, decisions),
-        bindings,
-      ),
+      ...createServiceTaskTools(serviceOperations, bindings),
     ];
     for (const tool of writeTools) ctx.tools.register(tool);
     ctx.tools.register(unsafeTool("shell"));
     const save = writeTools.find((tool) => tool.name === "stock_save_report")!;
     const controls = createControlTools(
-      createDispatchOperations(actualBridge),
+      createDispatchOperations(actualBridge, actualControl),
       bindings,
     );
     for (const tool of controls) ctx.tools.register(tool);
@@ -488,6 +494,18 @@ export async function dispatchHost(
       bindings,
       sessions,
       bridge: actualBridge,
+      control: actualControl,
+      makeDigest(
+        taskId: string,
+        requestId: string,
+        signal = new AbortController().signal,
+      ) {
+        return serviceOperations.makeDigest(
+          { runId, taskId, requestId },
+          bindings.require(parent.agent),
+          signal,
+        );
+      },
       digests,
       collectionRuns,
       adapter,

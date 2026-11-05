@@ -126,7 +126,7 @@ describe("DispatchBridge SDK capacity admission", () => {
       const committed = h.runs.readAttempt(firstAttempt).outputRefs;
       const second = h.dispatch("second", "parallel");
       await rejected;
-      const cancelled = await h.bridge.cancelTask(
+      const cancelled = await h.control.cancelTask(
         h.operation,
         {
           taskId: "parallel",

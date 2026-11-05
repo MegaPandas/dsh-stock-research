@@ -40,7 +40,7 @@ describe("confirmed interruption recovery at the host boundary", () => {
       sessionId: null,
     });
     expect(() =>
-      h.bridge.recoverInterrupted(
+      h.control.recoverInterrupted(
         h.operation,
         [target],
         "recover-starting-role",
@@ -58,7 +58,7 @@ describe("confirmed interruption recovery at the host boundary", () => {
     ).toBeDefined();
 
     expect(() =>
-      h.bridge.recoverInterrupted(h.operation, [target], "recover-live-role"),
+      h.control.recoverInterrupted(h.operation, [target], "recover-live-role"),
     ).toThrowError(expect.objectContaining({ code: "STALE_ATTEMPT" }));
     expect(h.runs.readAttempt({ ...h.operation, ...target })).toEqual(before);
     gate.released.resolve();
@@ -104,9 +104,7 @@ describe("confirmed interruption recovery at the host boundary", () => {
       "fixed-analysis",
     );
     const controller = new AbortController();
-    const work = observe(
-      h.bridge.makeDigest(h.operation, "digest", "digest", controller.signal),
-    );
+    const work = observe(h.makeDigest("digest", "digest", controller.signal));
     await gate.started.promise;
     controller.abort(new DOMException("Cancel the owned digest", "AbortError"));
     await gate.aborted.promise;
@@ -121,7 +119,11 @@ describe("confirmed interruption recovery at the host boundary", () => {
     expect(h.adapter.requests).toHaveLength(0);
 
     expect(() =>
-      h.bridge.recoverInterrupted(h.operation, [target], "recover-live-digest"),
+      h.control.recoverInterrupted(
+        h.operation,
+        [target],
+        "recover-live-digest",
+      ),
     ).toThrowError(expect.objectContaining({ code: "STALE_ATTEMPT" }));
     expect(h.runs.readAttempt({ ...h.operation, ...target })).toEqual(before);
     gate.released.resolve();
@@ -160,7 +162,7 @@ describe("confirmed interruption recovery at the host boundary", () => {
     const target = { taskId: lost.taskId, attempt: lost.attempt };
     const before = h.runs.readAttempt(lost);
     expect(() =>
-      h.bridge.recoverInterrupted(h.operation, [target], "confirmed-loss"),
+      h.control.recoverInterrupted(h.operation, [target], "confirmed-loss"),
     ).toThrowError(expect.objectContaining({ code: "STALE_ATTEMPT" }));
     expect(h.runs.readAttempt(lost)).toEqual(before);
 
@@ -169,7 +171,7 @@ describe("confirmed interruption recovery at the host boundary", () => {
     expect(h.ctx.agents.get(resident.agent.id)).toBeUndefined();
     const modelCalls = h.adapter.requests.length;
     expect(
-      h.bridge.recoverInterrupted(h.operation, [target], "confirmed-loss"),
+      h.control.recoverInterrupted(h.operation, [target], "confirmed-loss"),
     ).toEqual({ runId: h.runId, failedAttempts: [target] });
     expect(h.runs.readAttempt(lost)).toMatchObject({
       status: "failed",
@@ -198,9 +200,9 @@ describe("confirmed interruption recovery at the host boundary", () => {
     gate.released.resolve();
     await parallel;
     expect(h.adapter.requests).toHaveLength(modelCalls);
-    await h.bridge.close();
+    await h.control.close();
     expect(() =>
-      h.bridge.recoverInterrupted(h.operation, [target], "after-close"),
+      h.control.recoverInterrupted(h.operation, [target], "after-close"),
     ).toThrowError(expect.objectContaining({ code: "ACCESS_DENIED" }));
   });
 });

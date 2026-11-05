@@ -19,6 +19,7 @@ import { QueryService } from "../../services/query/index.js";
 import { TaskQueryService } from "../../services/task-query.js";
 import { CollectionService } from "../../services/collection/index.js";
 import { CollectionRunService } from "../../services/collection-run/index.js";
+import { ExecutionControl } from "../../services/execution-control.js";
 import { CollectionSnapshotStore } from "../../storage/collection-snapshots.js";
 import { createRunService } from "../../services/run/index.js";
 import { DataRoot } from "../../storage/data-root.js";
@@ -116,13 +117,14 @@ export function createResearchPlugin(prepareRole: PrepareRole) {
         const sessions = new ResearchSessions(ctx, bindings);
         acquired.push(sessions.dispose);
         yield sessions.dispose;
+        const control = new ExecutionControl(runs, [digests, collections]);
+        acquired.push(() => control.close());
         const dispatch = new DispatchBridge(
           ctx,
           runs,
           sessions,
           prepareRole,
-          digests,
-          collections,
+          control,
         );
         const runtime = new Runtime(
           ctx,
@@ -138,6 +140,9 @@ export function createResearchPlugin(prepareRole: PrepareRole) {
             numbers,
             artifacts,
             decisions,
+            digests,
+            collections,
+            control,
             bindings,
             sessions,
             dispatch,

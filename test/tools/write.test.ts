@@ -20,6 +20,7 @@ import {
 import { MemoryStore } from "../../src/memory/store.js";
 import { DecisionService } from "../../src/services/decisions.js";
 import { DigestService } from "../../src/services/digest/index.js";
+import { ExecutionControl } from "../../src/services/execution-control.js";
 import { MemoryService } from "../../src/services/memory/index.js";
 import { rememberInputSchema } from "../../src/tools/write-inputs.js";
 import { createWriteTools } from "../../src/tools/write.js";
@@ -113,6 +114,7 @@ function setup(
     },
   );
   const digests = new DigestService(f.runs, f.artifacts, generate);
+  const control = new ExecutionControl(f.runs, [digests]);
   const decisions = new DecisionService(f.runs, f.now);
   const bindings = new SessionBindings();
   const tools = [
@@ -121,7 +123,7 @@ function setup(
       secCiks: {},
     }),
     ...createServiceTaskTools(
-      createServiceTaskOperations(digests, decisions),
+      createServiceTaskOperations(digests, decisions, control),
       bindings,
     ),
   ];
@@ -165,6 +167,7 @@ function setup(
     requestId: `execute-${taskId}`,
   });
   cleanups.push(async () => {
+    await control.close();
     await memory.close();
     f.close();
   });

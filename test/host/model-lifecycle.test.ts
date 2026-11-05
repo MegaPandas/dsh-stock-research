@@ -101,7 +101,7 @@ describe("host execution ownership through the research service facade", () => {
       isError: false,
       value: { taskId: "digest", attempt: 1 },
     });
-    const saved = await h.bridge.makeDigest(h.operation, "digest", "digest");
+    const saved = await h.makeDigest("digest", "digest");
     expect(result.value).toEqual(saved);
     expect(h.generateDigest.mock.calls).toHaveLength(1);
     const version = h.runs.readArtifact(saved.refs[0]!);
@@ -130,9 +130,9 @@ describe("host execution ownership through the research service facade", () => {
   it("rejects invalid draft fields at the submission boundary without publishing a digest", async () => {
     const h = await host([], async () => ({ unexpected: "field" }));
     fixedAnalysis(h);
-    await expect(
-      h.bridge.makeDigest(h.operation, "digest", "invalid-draft"),
-    ).rejects.toMatchObject({ code: "INVALID_ARTIFACT" });
+    await expect(h.makeDigest("digest", "invalid-draft")).rejects.toMatchObject(
+      { code: "INVALID_ARTIFACT" },
+    );
     expect(
       h.runs.readAttempt({ runId: h.runId, taskId: "digest", attempt: 1 }),
     ).toMatchObject({
@@ -151,9 +151,9 @@ describe("host execution ownership through the research service facade", () => {
       "digest",
       JSON.stringify(["digest", "digest", "lost"]),
     );
-    await expect(
-      h.bridge.makeDigest(h.operation, "digest", "lost"),
-    ).rejects.toMatchObject({ code: "STALE_ATTEMPT" });
+    await expect(h.makeDigest("digest", "lost")).rejects.toMatchObject({
+      code: "STALE_ATTEMPT",
+    });
     expect(h.generateDigest.mock.calls).toHaveLength(0);
   });
 
@@ -168,10 +168,10 @@ describe("host execution ownership through the research service facade", () => {
       gate.released.resolve();
     });
     fixedAnalysis(h);
-    const old = observe(h.bridge.makeDigest(h.operation, "digest", "old"));
+    const old = observe(h.makeDigest("digest", "old"));
     await gate.started.promise;
     let stopped = false;
-    const redo = h.bridge
+    const redo = h.control
       .redo(h.operation, "digest", "redo-digest")
       .then((value) => {
         stopped = true;
@@ -182,11 +182,7 @@ describe("host execution ownership through the research service facade", () => {
       h.runs.readAttempt({ runId: h.runId, taskId: "digest", attempt: 1 })
         .status,
     ).toBe("invalidated");
-    const replacement = h.bridge.makeDigest(
-      h.operation,
-      "digest",
-      "replacement",
-    );
+    const replacement = h.makeDigest("digest", "replacement");
     await setImmediate();
     expect(h.generateDigest.mock.calls).toHaveLength(1);
     expect(
@@ -220,15 +216,13 @@ describe("host execution ownership through the research service facade", () => {
         gate.released.resolve();
       });
       fixedAnalysis(h);
-      const work = observe(
-        h.bridge.makeDigest(h.operation, "digest", "waiting"),
-      );
+      const work = observe(h.makeDigest("digest", "waiting"));
       await gate.started.promise;
       let stopped = false;
       const stop = (
         method === "cancel"
-          ? h.bridge.cancel(h.operation, "cancel")
-          : h.bridge.close()
+          ? h.control.cancel(h.operation, "cancel")
+          : h.control.close()
       ).then(() => {
         stopped = true;
       });
@@ -238,7 +232,7 @@ describe("host execution ownership through the research service facade", () => {
         expect(h.runs.view(h.operation).status).toBe("cancelled");
       else
         await expect(
-          h.bridge.makeDigest(h.operation, "digest", "after-close"),
+          h.makeDigest("digest", "after-close"),
         ).rejects.toMatchObject({ code: "ACCESS_DENIED" });
       gate.released.resolve();
       expect(await work).toMatchObject({
@@ -263,9 +257,7 @@ describe("host execution ownership through the research service facade", () => {
       gate.released.resolve();
     });
     fixedAnalysis(h);
-    const work = observe(
-      h.bridge.makeDigest(h.operation, "digest", "storage-fault"),
-    );
+    const work = observe(h.makeDigest("digest", "storage-fault"));
     await gate.started.promise;
     const rename = fs.renameSync;
     const failure = new Error("Fixture manifest publication failed");
@@ -279,7 +271,7 @@ describe("host execution ownership through the research service facade", () => {
       rename(from, to);
     });
     try {
-      const closing = observe(h.bridge.close());
+      const closing = observe(h.control.close());
       await gate.aborted.promise;
       gate.released.resolve();
       const original = await work;
@@ -345,7 +337,7 @@ describe("host execution ownership through the research service facade", () => {
     });
     const work = observe(h.dispatch("same-tick"));
     let closed = false;
-    const closing = h.bridge.close().then(() => {
+    const closing = h.control.close().then(() => {
       closed = true;
     });
     await setImmediate();
@@ -370,12 +362,10 @@ describe("host execution ownership through the research service facade", () => {
       gate.released.resolve();
     });
     fixedAnalysis(h);
-    const digest = observe(
-      h.bridge.makeDigest(h.operation, "digest", "waiting"),
-    );
+    const digest = observe(h.makeDigest("digest", "waiting"));
     await gate.started.promise;
     const dependent = observe(h.dispatch("dependent", "dependent"));
-    const redo = h.bridge.redo(h.operation, "analysis", "redo-upstream");
+    const redo = h.control.redo(h.operation, "analysis", "redo-upstream");
     await gate.aborted.promise;
     await setImmediate();
     expect(

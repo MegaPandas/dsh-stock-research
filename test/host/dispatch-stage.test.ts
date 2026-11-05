@@ -243,7 +243,7 @@ describe("stage dispatch", () => {
       stageId: "debate.1",
       requestId: "pair",
     });
-    await h.bridge.redo(
+    await h.control.redo(
       { runId: h.runId, identity: h.parent.agent.id },
       "debate.1.bull",
       "redo-bull",
@@ -276,8 +276,7 @@ describe("stage dispatch", () => {
       () => {
         throw new Error("A replay must not prepare another role");
       },
-      h.digests,
-      h.collectionRuns,
+      h.control,
     );
     cleanups.push(() => fresh.close());
     expect(
@@ -299,12 +298,12 @@ describe("stage dispatch", () => {
         new AbortController().signal,
       ),
     ).toThrowError(expect.objectContaining({ code: "REQUEST_CONFLICT" }));
-    await h.bridge.redo(
+    await h.control.redo(
       { runId: h.runId, identity: h.parent.agent.id },
       "debate.1.bull",
       "redo-both-bull",
     );
-    await h.bridge.redo(
+    await h.control.redo(
       { runId: h.runId, identity: h.parent.agent.id },
       "debate.1.bear",
       "redo-both-bear",

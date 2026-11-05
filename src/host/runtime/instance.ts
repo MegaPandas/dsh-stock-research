@@ -19,6 +19,9 @@ import type { ResearchData } from "../../contracts/research.js";
 import type { HttpClient } from "../../data/http.js";
 import type { ArtifactService } from "../../services/artifact-submission/index.js";
 import type { DecisionService } from "../../services/decisions.js";
+import type { DigestService } from "../../services/digest/index.js";
+import type { CollectionRunService } from "../../services/collection-run/index.js";
+import type { ExecutionControl } from "../../services/execution-control.js";
 import type { MemoryService } from "../../services/memory/index.js";
 import type { NumberService } from "../../services/numbers/index.js";
 import type { QueryService } from "../../services/query/index.js";
@@ -76,6 +79,7 @@ export interface ResearchRuntime {
   readonly collection: CollectionAccess;
   readonly memory: MemoryAccess;
   readonly dispatch: DispatchBridge;
+  readonly control: ExecutionControl;
   readonly operations: ResearchOperations;
   readonly executeScheduled: ScheduledResearchExecutor;
   readonly policy: QueryPolicy;
@@ -130,6 +134,9 @@ interface Components {
   numbers: Pick<NumberService, "checkNumbers">;
   artifacts: Pick<ArtifactService, "submitArtifact">;
   decisions: Pick<DecisionService, "decide">;
+  digests: Pick<DigestService, "makeDigest">;
+  collections: Pick<CollectionRunService, "collect">;
+  control: ExecutionControl;
   sessions: Pick<ResearchSessions, "setup" | "close" | "dispose">;
   bindings: SessionBindings;
   dispatch: DispatchBridge;
@@ -142,6 +149,7 @@ export class Runtime implements ResearchRuntime {
   readonly collection: CollectionService;
   readonly memory: MemoryService;
   readonly dispatch: DispatchBridge;
+  readonly control: ExecutionControl;
   readonly operations: ResearchOperations;
   readonly executeScheduled: ScheduledResearchExecutor;
   readonly submitReport: SubmitReport;
@@ -163,10 +171,15 @@ export class Runtime implements ResearchRuntime {
     this.collection = components.collection;
     this.memory = components.memory;
     this.dispatch = components.dispatch;
+    this.control = components.control;
     this.operations = {
-      ...createDispatchOperations(components.dispatch),
-      ...createServiceTaskOperations(components.dispatch, components.decisions),
-      ...createCollectionTaskOperations(components.dispatch),
+      ...createDispatchOperations(components.dispatch, this.control),
+      ...createServiceTaskOperations(
+        components.digests,
+        components.decisions,
+        this.control,
+      ),
+      ...createCollectionTaskOperations(components.collections, this.control),
     };
     this.executeScheduled = createScheduledResearchExecutor(
       this.dispatch,
@@ -433,7 +446,7 @@ export class Runtime implements ResearchRuntime {
     const failures = await settle([this.withdraw]);
     failures.push(
       ...(await settle([
-        () => this.dispatch.close(),
+        () => this.control.close(),
         () => this.queries.close(),
         () => this.components.taskQueries.close(),
         () => this.collection.close(),

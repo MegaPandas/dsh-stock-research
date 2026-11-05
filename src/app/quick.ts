@@ -44,18 +44,12 @@ export function apply(ctx: Context, config?: ModelConfig): void {
       authorizeRun: (owner, runId) =>
         runtime.authorizeCoordinatorRun(owner, runId),
       cancelRun: (operation, requestId) =>
-        runtime.dispatch.cancel(operation, requestId),
+        runtime.control.cancel(operation, requestId),
       releaseRun: (runId) => runtime.dispatch.releaseRun(runId),
       recoverInterrupted: (operation, targets, requestId) =>
-        runtime.dispatch.recoverInterrupted(operation, targets, requestId),
+        runtime.control.recoverInterrupted(operation, targets, requestId),
       redoRun: (operation, taskId, requestId, reason, instruction) =>
-        runtime.dispatch.redo(
-          operation,
-          taskId,
-          requestId,
-          reason,
-          instruction,
-        ),
+        runtime.control.redo(operation, taskId, requestId, reason, instruction),
       holdActivity: () => holdActivity(runtime),
       isOwnerLive: (owner) => ctx.agents.get(owner.id) === owner,
     },

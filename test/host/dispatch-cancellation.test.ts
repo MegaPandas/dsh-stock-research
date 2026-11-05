@@ -24,7 +24,7 @@ afterEach(async () => {
 
 it("does not publish a pre-cancelled typed task control or consume its request identity", async () => {
   const h = await host([]);
-  const operations = createDispatchOperations(h.bridge);
+  const operations = createDispatchOperations(h.bridge, h.control);
   const caller = h.bindings.require(h.parent.agent);
   const request = {
     runId: h.runId,
@@ -61,7 +61,7 @@ it("does not publish a pre-cancelled typed task control or consume its request i
 it("stops an owned attempt before provisioning starts", async () => {
   const h = await host([]);
   const execution = h.dispatch("before-provisioning");
-  const stopped = await h.bridge.cancelTask(
+  const stopped = await h.control.cancelTask(
     h.operation,
     {
       taskId: "analysis",
@@ -87,7 +87,7 @@ it("publishes branch cancellation immediately and lets independent work finish w
   const execution = h.dispatch("waiting");
   const options = await gate.started.promise;
   let returned = false;
-  const stopping = h.bridge
+  const stopping = h.control
     .cancelTask(
       h.operation,
       {
@@ -143,13 +143,13 @@ it("holds replacement dispatch behind the stop barrier and does not stop it when
     expectedAttempt: 1,
     reason: "Replace this branch",
   };
-  const stopping = h.bridge.cancelTask(h.operation, input, "cancel-analysis");
+  const stopping = h.control.cancelTask(h.operation, input, "cancel-analysis");
   await firstGate.aborted.promise;
   expect(
     h.runs.readAttempt({ ...h.operation, taskId: "analysis", attempt: 1 })
       .status,
   ).toBe("cancelled");
-  const redo = h.bridge.redo(h.operation, "analysis", "redo-analysis");
+  const redo = h.control.redo(h.operation, "analysis", "redo-analysis");
   const replacement = h.dispatch("replacement");
   const replacementResult = Promise.allSettled([replacement]);
   await setImmediate();
@@ -167,7 +167,7 @@ it("holds replacement dispatch behind the stop barrier and does not stop it when
     aborted = true;
   });
   expect(
-    await h.bridge.cancelTask(h.operation, input, "cancel-analysis"),
+    await h.control.cancelTask(h.operation, input, "cancel-analysis"),
   ).toEqual(cancelled);
   await setImmediate();
   expect(aborted).toBe(false);
@@ -201,7 +201,7 @@ it("propagates execution release failure while preserving the published cancella
   );
   const execution = h.dispatch("waiting").catch((reason: unknown) => reason);
   const request = await gate.started.promise;
-  const stopping = h.bridge
+  const stopping = h.control
     .cancelTask(
       h.operation,
       { taskId: "analysis", expectedAttempt: 1, reason: "Stop this branch" },
@@ -246,7 +246,7 @@ it.each([false, true])(
       ],
       "source",
     );
-    const execution = h.bridge.makeDigest(h.operation, "digest", "digest").then(
+    const execution = h.makeDigest("digest", "digest").then(
       (value) => ({ value }),
       (reason: unknown) => ({ reason }),
     );
@@ -268,7 +268,7 @@ it.each([false, true])(
       });
     }
     let returned = false;
-    const stopping = h.bridge
+    const stopping = h.control
       .cancelTask(
         h.operation,
         { taskId: "digest", expectedAttempt: 1, reason: "Stop this summary" },

@@ -93,20 +93,23 @@ it.each(["12", "8"])(
       },
       new AbortController().signal,
     );
-    const result = await runtime.dispatch.makeDigest(
-      operation,
-      "handoff",
-      "digest",
-    );
+    const makeDigest = () =>
+      runtime.operations.makeDigest(
+        { runId, taskId: "handoff", requestId: "digest" },
+        {
+          agent: h.outside.agent,
+          binding: { kind: "coordinator", runIds: [runId] },
+        },
+        new AbortController().signal,
+      );
+    const result = await makeDigest();
     expect(runtime.runs.readArtifact(result.refs[0]!).content).toMatchObject({
       inputRefs: upstream.refs,
       payload: {
         report: { content: { keyPoints: ["[source] Fixed conclusion"] } },
       },
     });
-    expect(
-      await runtime.dispatch.makeDigest(operation, "handoff", "digest"),
-    ).toEqual(result);
+    expect(await makeDigest()).toEqual(result);
     expect(create).not.toHaveBeenCalled();
     expect(h.adapter.requests).toEqual([]);
   },

@@ -17,23 +17,18 @@ import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 import type { ArtifactRef } from "../../contracts/data.js";
 import { ExecutionStopped, ResearchError } from "../../contracts/errors.js";
 import type {
-  ArtifactCommitResult,
   AttemptTarget,
-  CancelRunResult,
-  CancelTaskInput,
-  CancelTaskResult,
-  RedoTaskResult,
-  RecoverAttemptsResult,
   RoleDispatchContext,
-  RunOperation,
   TaskAttempt,
   TaskFailure,
   TaskOperation,
 } from "../../contracts/runs.js";
 import type { RunAccess } from "../../contracts/run-access.js";
-import type { DigestService } from "../../services/digest/index.js";
-import type { CollectionRunService } from "../../services/collection-run/index.js";
-import { executionStopPredicate } from "../../services/execution-control.js";
+import {
+  executionStopPredicate,
+  type ExecutionControl,
+  type ExecutionOwner,
+} from "../../services/execution-control.js";
 import {
   dispatchClaimRequestId,
   RunDispatchPlanner,
@@ -120,8 +115,6 @@ function executionFailure(cause: unknown, signal: AbortSignal): TaskFailure {
   };
 }
 
-type StopBarrier = Promise<PromiseSettledResult<void>>;
-
 type DispatchRuns = Pick<
   RunAccess,
   | "readDefinition"
@@ -130,31 +123,14 @@ type DispatchRuns = Pick<
   | "hasClaimReceipt"
   | "hasStageDispatchReceipt"
   | "recordStageDispatch"
-  | "resume"
   | "dispatchForCall"
-  | "redo"
-  | "cancel"
-  | "cancelTask"
-  | "recoverInterrupted"
   | "bindTaskSession"
   | "failServiceAttempt"
 >;
 
-async function finishStops(stops: readonly Promise<void>[]): Promise<void> {
-  const failures = (await Promise.allSettled(stops)).flatMap((result) =>
-    result.status === "rejected" ? [result.reason] : [],
-  );
-  if (failures.length === 1) throw failures[0];
-  if (failures.length > 1)
-    throw new AggregateError(failures, "Could not stop research executions.", {
-      cause: failures[0],
-    });
-}
-
 /** Own host execution lifetimes; task readiness and invalidation belong to RunService. */
-export class DispatchBridge {
+export class DispatchBridge implements ExecutionOwner {
   readonly #active = new Map<string, OwnedAttempt>();
-  readonly #barriers = new Map<string, Set<StopBarrier>>();
   readonly #roleSessions = new Map<string, RoleSession>();
   readonly #followupReceipts: FollowupReceipt[] = [];
   readonly #stageReceipts: StageReceipt[] = [];
@@ -167,8 +143,7 @@ export class DispatchBridge {
     private readonly runs: DispatchRuns,
     private readonly sessions: ResearchSessions,
     private readonly prepare: PrepareRole,
-    private readonly digests: DigestService,
-    private readonly collections: CollectionRunService,
+    private readonly control: ExecutionControl,
   ) {
     this.#planning = new RunDispatchPlanner(runs);
     this.#unlistenParent = ctx.on("agent/disposed", ({ agent }) => {
@@ -181,6 +156,7 @@ export class DispatchBridge {
         if (this.#stageReceipts[i]!.parent === agent)
           this.#stageReceipts.splice(i, 1);
     });
+    this.control.register(this);
   }
 
   /** Recheck a planned attempt after stop barriers; start must claim synchronously. */
@@ -198,27 +174,11 @@ export class DispatchBridge {
     );
     if (continuations.length > 0)
       await Promise.all(continuations.map(({ result }) => result));
-    return this.#afterStops<Result | undefined>(
-      runId,
-      targets.map(({ taskId }) => taskId),
-      signal,
-      () => {
-        const view = this.runs.view({ runId });
-        if (
-          view.status !== "active" ||
-          !targets.every(({ taskId, attempt }) => {
-            const task = view.tasks.find((task) => task.taskId === taskId)!;
-            return (
-              task.status === "pending" &&
-              task.attempt + 1 === attempt &&
-              view.readyTasks.includes(taskId)
-            );
-          })
-        )
-          return Promise.resolve(undefined);
-        return start();
-      },
-    );
+    this.#admit(signal);
+    return this.control.admitScheduled(runId, targets, signal, () => {
+      this.#admit(signal);
+      return start();
+    });
   }
 
   dispatch(
@@ -385,7 +345,7 @@ export class DispatchBridge {
           "Follow-up requires this host's latest settled successful role session and its original parent.",
         );
       const operation = { runId, identity: parent.id };
-      await this.redo(
+      await this.control.redo(
         operation,
         taskId,
         JSON.stringify(["followup-redo", requestId]),
@@ -484,127 +444,19 @@ export class DispatchBridge {
     return result;
   }
 
-  makeDigest(
-    operation: RunOperation,
-    taskId: string,
-    requestId: string,
-    signal?: AbortSignal,
-  ): Promise<ArtifactCommitResult> {
-    return this.#afterStops(operation.runId, taskId, signal, () =>
-      this.digests.makeDigest(operation, taskId, requestId, signal),
-    );
-  }
-
-  collect(
-    operation: RunOperation,
-    taskId: string,
-    requestId: string,
-    signal?: AbortSignal,
-  ): Promise<ArtifactCommitResult> {
-    return this.#afterStops(operation.runId, taskId, signal, () =>
-      this.collections.collect(operation, taskId, requestId, signal),
-    );
-  }
-
-  async redo(
-    operation: RunOperation,
-    taskId: string,
-    requestId: string,
-    reason: string | null = null,
-    instruction: string | null = null,
-  ): Promise<RedoTaskResult> {
-    let result: RedoTaskResult;
-    try {
-      result = this.runs.redo(
-        operation,
-        taskId,
-        requestId,
-        reason,
-        instruction,
-      );
-      this.#forgetStoppedSessions(operation.runId, result.affectedTasks);
-    } catch (cause) {
-      return this.#controlFailure(operation.runId, cause);
-    }
-    await this.#duringStop(operation.runId, result.affectedTasks, () =>
-      this.#stopTargets(operation.runId, result.stopAttempts),
-    );
-    return result;
-  }
-
-  async cancel(
-    operation: RunOperation,
-    requestId: string,
-  ): Promise<CancelRunResult> {
-    let result: CancelRunResult;
-    try {
-      result = this.runs.cancel(operation, requestId);
-    } catch (cause) {
-      return this.#controlFailure(operation.runId, cause);
-    }
-    await this.#duringStop(operation.runId, null, () =>
-      this.#stopTargets(operation.runId, result.stopAttempts, true),
-    );
-    return result;
-  }
-
-  async cancelTask(
-    operation: RunOperation,
-    input: CancelTaskInput,
-    requestId: string,
-  ): Promise<CancelTaskResult> {
-    let result: CancelTaskResult;
-    try {
-      result = this.runs.cancelTask(operation, input, requestId);
-      this.#forgetStoppedSessions(operation.runId, result.affectedTasks);
-    } catch (cause) {
-      return this.#controlFailure(operation.runId, cause);
-    }
-    await this.#duringStop(operation.runId, result.affectedTasks, () =>
-      this.#stopTargets(operation.runId, result.stopAttempts),
-    );
-    return result;
-  }
-
-  /** The user explicitly confirms loss; local live execution contradicts it. */
-  recoverInterrupted(
-    operation: RunOperation,
-    targets: readonly AttemptTarget[],
-    requestId: string,
-  ): RecoverAttemptsResult {
-    if (this.#closed)
-      throw new ResearchError("ACCESS_DENIED", "Research dispatch is closed.");
-    const view = this.runs.view(operation);
-    for (const target of targets) {
-      const task = view.tasks.find(
+  isExecuting(runId: string, target: AttemptTarget): boolean {
+    if (this.#active.has(attemptKey(runId, target))) return true;
+    const task = this.runs
+      .view({ runId })
+      .tasks.find(
         (task) =>
           task.taskId === target.taskId && task.attempt === target.attempt,
       );
-      const sessionId =
-        task === undefined
-          ? null
-          : this.runs.readAttempt({ ...operation, ...target }).sessionId;
-      if (
-        this.#active.has(attemptKey(operation.runId, target)) ||
-        this.digests.isExecuting(operation.runId, target) ||
-        this.collections.isExecuting(operation.runId, target) ||
-        (sessionId !== null &&
-          this.ctx.agents.get(SessionId(sessionId)) !== undefined)
-      )
-        throw new ResearchError(
-          "STALE_ATTEMPT",
-          "The host still owns this attempt; it cannot be recovered as interrupted.",
-        );
-    }
-    return this.runs.recoverInterrupted(
-      operation,
-      targets,
-      {
-        code: "HOST_INTERRUPTED",
-        message:
-          "The user confirmed that the previous host execution was lost.",
-      },
-      requestId,
+    if (task === undefined) return false;
+    const { sessionId } = this.runs.readAttempt({ runId, ...target });
+    return (
+      sessionId !== null &&
+      this.ctx.agents.get(SessionId(sessionId)) !== undefined
     );
   }
 
@@ -614,11 +466,7 @@ export class DispatchBridge {
     this.#roleSessions.clear();
     this.#followupReceipts.length = 0;
     this.#stageReceipts.length = 0;
-    await finishStops([
-      this.#stop([...this.#active.values()]),
-      this.digests.close(),
-      this.collections.close(),
-    ]);
+    await this.#stop([...this.#active.values()]);
   }
 
   async #execute(
@@ -840,20 +688,19 @@ export class DispatchBridge {
     };
   }
 
-  async #stopTargets(
+  async stop(
     runId: string,
     targets: readonly AttemptTarget[],
-    cancelled = false,
+    cancelled: boolean,
+    affectedTasks?: readonly string[],
   ): Promise<void> {
     if (cancelled) this.releaseRun(runId);
+    else if (affectedTasks !== undefined)
+      this.#forgetStoppedSessions(runId, affectedTasks);
     const owned = [...this.#active.values()].filter(
       executionStopPredicate(this.runs, runId, targets, cancelled),
     );
-    await finishStops([
-      this.#stop(owned),
-      this.digests.stop(runId, targets, cancelled),
-      this.collections.stop(runId, targets, cancelled),
-    ]);
+    await this.#stop(owned);
   }
 
   #forgetStoppedSessions(runId: string, taskIds: readonly string[]): void {
@@ -871,23 +718,6 @@ export class DispatchBridge {
     }
   }
 
-  async #controlFailure(runId: string, cause: unknown): Promise<never> {
-    try {
-      // Publication can precede a projection/sync error; stop from canonical state.
-      await this.#duringStop(runId, null, async () => {
-        const cancelled = this.runs.view({ runId }).status === "cancelled";
-        await this.#stopTargets(runId, [], cancelled);
-      });
-    } catch (cleanup) {
-      throw new AggregateError(
-        [cause, cleanup],
-        "Run control and execution release failed.",
-        { cause: cleanup },
-      );
-    }
-    throw cause;
-  }
-
   async #afterStops<Result>(
     runId: string,
     taskId: string | readonly string[],
@@ -895,62 +725,10 @@ export class DispatchBridge {
     start: () => Promise<Result>,
   ): Promise<Result> {
     this.#admit(signal);
-    while (true) {
-      const barriers = new Set([
-        ...(this.#barriers.get(JSON.stringify([runId, null])) ?? []),
-        ...(typeof taskId === "string" ? [taskId] : taskId).flatMap((id) => [
-          ...(this.#barriers.get(JSON.stringify([runId, id])) ?? []),
-        ]),
-      ]);
-      // Admission and claim stay in the same synchronous segment.
-      if (barriers.size === 0) return start();
-      const outcomes = await Promise.all(barriers);
+    return this.control.admit(runId, taskId, signal, () => {
       this.#admit(signal);
-      const failures = outcomes.flatMap((outcome) =>
-        outcome.status === "rejected" ? [outcome.reason] : [],
-      );
-      if (failures.length === 1) throw failures[0];
-      if (failures.length > 1)
-        throw new AggregateError(failures, "Research stop barriers failed.", {
-          cause: failures[0],
-        });
-    }
-  }
-
-  async #duringStop(
-    runId: string,
-    taskIds: readonly string[] | null,
-    stop: () => Promise<void>,
-  ): Promise<void> {
-    const keys =
-      taskIds === null
-        ? [JSON.stringify([runId, null])]
-        : taskIds.map((taskId) => JSON.stringify([runId, taskId]));
-    let finish!: (result: PromiseSettledResult<void>) => void;
-    const barrier = new Promise<PromiseSettledResult<void>>((resolve) => {
-      finish = resolve;
+      return start();
     });
-    for (const key of keys) {
-      let barriers = this.#barriers.get(key);
-      if (barriers === undefined) {
-        barriers = new Set();
-        this.#barriers.set(key, barriers);
-      }
-      barriers.add(barrier);
-    }
-    try {
-      await stop();
-      finish({ status: "fulfilled", value: undefined });
-    } catch (reason) {
-      finish({ status: "rejected", reason });
-      throw reason;
-    } finally {
-      for (const key of keys) {
-        const barriers = this.#barriers.get(key)!;
-        barriers.delete(barrier);
-        if (barriers.size === 0) this.#barriers.delete(key);
-      }
-    }
   }
 
   #admit(signal?: AbortSignal): void {

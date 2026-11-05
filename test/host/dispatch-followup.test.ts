@@ -14,6 +14,7 @@ import { SessionBindings, taskOperation } from "../../src/host/bindings.js";
 import { ResearchSessions } from "../../src/host/sessions/index.js";
 import type { TaskInstructionSnapshot } from "../../src/contracts/runs.js";
 import { DigestService } from "../../src/services/digest/index.js";
+import { ExecutionControl } from "../../src/services/execution-control.js";
 import {
   analysis,
   DigestAdapter,
@@ -114,15 +115,18 @@ async function host(
       throw new Error("Unexpected digest call");
     },
   );
+  const control = new ExecutionControl(storage.runs, [
+    digests,
+    storage.collectionRuns,
+  ]);
   const bridge = new DispatchBridge(
     native.ctx,
     storage.runs,
     sessions,
     provision,
-    digests,
-    storage.collectionRuns,
+    control,
   );
-  cleanups.push(() => bridge.close());
+  cleanups.push(() => control.close());
   const signal = new AbortController().signal;
   const parent = native.outside.agent;
   const dispatch = (taskId = "analysis") =>
@@ -140,7 +144,7 @@ async function host(
       false,
       signal,
     );
-  return { ...storage, native, bridge, parent, dispatch, follow };
+  return { ...storage, native, bridge, control, parent, dispatch, follow };
 }
 
 describe("role follow-up in a persistent native child", () => {
@@ -152,8 +156,8 @@ describe("role follow-up in a persistent native child", () => {
       const operation = { runId: h.runId, identity: h.parent.id };
       const control = () =>
         method === "redo"
-          ? h.bridge.redo(operation, "analysis", "control-first")
-          : h.bridge.cancelTask(
+          ? h.control.redo(operation, "analysis", "control-first")
+          : h.control.cancelTask(
               operation,
               {
                 taskId: "analysis",
@@ -164,7 +168,7 @@ describe("role follow-up in a persistent native child", () => {
             );
       const original = await control();
       if (method === "cancel-task")
-        await h.bridge.redo(operation, "analysis", "redo-after-cancel");
+        await h.control.redo(operation, "analysis", "redo-after-cancel");
       const second = await h.bridge.dispatch(
         h.parent,
         h.runId,

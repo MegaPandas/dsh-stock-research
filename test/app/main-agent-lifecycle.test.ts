@@ -116,7 +116,7 @@ describe("main Agent research lifecycle", () => {
       },
     });
     const cancellation = deferred<void>();
-    vi.spyOn(h.runtime.dispatch, "cancel").mockImplementationOnce(async () => {
+    vi.spyOn(h.runtime.control, "cancel").mockImplementationOnce(async () => {
       cancellation.resolve();
       throw failure;
     });

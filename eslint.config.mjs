@@ -470,6 +470,26 @@ export default defineConfig(
     },
   },
   {
+    files: ["src/host/dispatch/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value=/(^|\\u002F)tools(\\u002F|$)/]",
+          message:
+            "Host execution must use shared protocols instead of tool adapters.",
+        },
+        {
+          selector:
+            ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value=/(^|\\u002F)services\\u002F(digest|collection-run)(\\u002F|$)/]",
+          message:
+            "Role dispatch must use execution control instead of concrete service executors.",
+        },
+      ],
+    },
+  },
+  {
     files: ["src/host/tool-protocol/parameters.ts"],
     rules: {
       "no-restricted-imports": [

@@ -290,7 +290,7 @@ describe("public research analyst", () => {
     );
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       if (attempt === 2)
-        await h.runtime.dispatch.redo(
+        await h.runtime.control.redo(
           { runId, identity: parent.agent.id },
           "analysis.public",
           "redo-public",
@@ -372,7 +372,7 @@ describe("public research analyst", () => {
     parent.agent.session.append("turn/start", { turn: 1 });
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       if (attempt === 2)
-        await h.runtime.dispatch.redo(
+        await h.runtime.control.redo(
           { runId, identity: parent.agent.id },
           "analysis.public",
           "redo-refused-public",

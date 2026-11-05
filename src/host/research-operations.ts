@@ -6,6 +6,8 @@ import type {
 } from "../contracts/runs.js";
 import type { DecisionService } from "../services/decisions.js";
 import type { DigestService } from "../services/digest/index.js";
+import type { CollectionRunService } from "../services/collection-run/index.js";
+import type { ExecutionControl } from "../services/execution-control.js";
 import type { BoundCaller } from "./bindings.js";
 import type {
   DispatchBridge,
@@ -88,10 +90,8 @@ export interface CollectionTaskOperations {
 
 /** Requests and run permissions are established by the calling entry point. */
 export function createDispatchOperations(
-  bridge: Pick<
-    DispatchBridge,
-    "dispatch" | "dispatchStage" | "followup" | "redo" | "cancelTask"
-  >,
+  bridge: Pick<DispatchBridge, "dispatch" | "dispatchStage" | "followup">,
+  control: Pick<ExecutionControl, "redo" | "cancelTask">,
 ): DispatchOperations {
   return {
     dispatchTask(request, caller, signal, background = false) {
@@ -128,7 +128,7 @@ export function createDispatchOperations(
     },
     redoTask(request, caller, signal) {
       signal.throwIfAborted();
-      return bridge.redo(
+      return control.redo(
         { runId: request.runId, identity: caller.agent.id },
         request.taskId,
         request.requestId,
@@ -138,7 +138,7 @@ export function createDispatchOperations(
     },
     cancelTask(request, caller, signal) {
       signal.throwIfAborted();
-      return bridge.cancelTask(
+      return control.cancelTask(
         { runId: request.runId, identity: caller.agent.id },
         {
           taskId: request.taskId,
@@ -154,14 +154,17 @@ export function createDispatchOperations(
 export function createServiceTaskOperations(
   digests: Pick<DigestService, "makeDigest">,
   decisions: Pick<DecisionService, "decide">,
+  control: Pick<ExecutionControl, "admit">,
 ): ServiceTaskOperations {
   return {
     makeDigest(request, caller, signal) {
-      return digests.makeDigest(
-        { runId: request.runId, identity: caller.agent.id },
-        request.taskId,
-        request.requestId,
-        signal,
+      return control.admit(request.runId, request.taskId, signal, () =>
+        digests.makeDigest(
+          { runId: request.runId, identity: caller.agent.id },
+          request.taskId,
+          request.requestId,
+          signal,
+        ),
       );
     },
     async decide(request, caller, signal) {
@@ -176,15 +179,18 @@ export function createServiceTaskOperations(
 }
 
 export function createCollectionTaskOperations(
-  bridge: Pick<DispatchBridge, "collect">,
+  collections: Pick<CollectionRunService, "collect">,
+  control: Pick<ExecutionControl, "admit">,
 ): CollectionTaskOperations {
   return {
     collectTask(request, caller, signal) {
-      return bridge.collect(
-        { runId: request.runId, identity: caller.agent.id },
-        request.taskId,
-        request.requestId,
-        signal,
+      return control.admit(request.runId, request.taskId, signal, () =>
+        collections.collect(
+          { runId: request.runId, identity: caller.agent.id },
+          request.taskId,
+          request.requestId,
+          signal,
+        ),
       );
     },
   };

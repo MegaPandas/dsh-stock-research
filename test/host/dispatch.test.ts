@@ -26,7 +26,7 @@ afterEach(async () => {
 describe("DispatchBridge with real DSH spawn and research services", () => {
   it("does not publish a cancelled typed redo or consume its request identity", async () => {
     const h = await host();
-    const operations = createDispatchOperations(h.bridge);
+    const operations = createDispatchOperations(h.bridge, h.control);
     const caller = h.bindings.require(h.parent.agent);
     const request = {
       runId: h.runId,
@@ -268,9 +268,9 @@ describe("DispatchBridge with real DSH spawn and research services", () => {
       let returned = false;
       const stop = (
         method === "cancel"
-          ? h.bridge.cancel(h.operation, "cancel-finishing")
+          ? h.control.cancel(h.operation, "cancel-finishing")
           : method.startsWith("cancel-task")
-            ? h.bridge.cancelTask(
+            ? h.control.cancelTask(
                 h.operation,
                 {
                   taskId: "analysis",
@@ -279,7 +279,7 @@ describe("DispatchBridge with real DSH spawn and research services", () => {
                 },
                 "cancel-finishing-task",
               )
-            : h.bridge.redo(h.operation, "analysis", "redo-finishing")
+            : h.control.redo(h.operation, "analysis", "redo-finishing")
       )
         .then(
           (value) => ({ status: "fulfilled" as const, value }),
@@ -401,7 +401,7 @@ describe("DispatchBridge with real DSH spawn and research services", () => {
     const oldOperation = taskOperation(h.bindings.require(child.agent));
     expect(h.runs.readAttempt(oldOperation).sessionId).toBe(child.agent.id);
     let redoReturned = false;
-    const redo = h.bridge
+    const redo = h.control
       .redo(h.operation, "analysis", "redo-running")
       .then((value) => {
         redoReturned = true;
@@ -439,7 +439,7 @@ describe("DispatchBridge with real DSH spawn and research services", () => {
     });
     expect(replacement).toMatchObject({ attempt: 2, status: "succeeded" });
     expect(
-      await h.bridge.redo(h.operation, "analysis", "redo-running"),
+      await h.control.redo(h.operation, "analysis", "redo-running"),
     ).toEqual(redone);
     expect(h.runs.readAttempt(replacement)).toMatchObject({
       status: "succeeded",
@@ -493,8 +493,8 @@ describe("DispatchBridge with real DSH spawn and research services", () => {
       let stopReturned = false;
       const stop = (
         method === "cancel"
-          ? h.bridge.cancel(h.operation, "cancel")
-          : h.bridge.close()
+          ? h.control.cancel(h.operation, "cancel")
+          : h.control.close()
       ).then((value) => {
         stopReturned = true;
         return value;

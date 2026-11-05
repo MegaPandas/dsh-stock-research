@@ -188,7 +188,7 @@ it.each(["task", "run"] as const)(
     let stopped = false;
     const request =
       kind === "task"
-        ? h.runtime.dispatch.cancelTask(
+        ? h.runtime.control.cancelTask(
             h.operation,
             {
               taskId: "data.required",
@@ -197,7 +197,7 @@ it.each(["task", "run"] as const)(
             },
             "cancel-required",
           )
-        : h.runtime.dispatch.cancel(h.operation, "cancel-run");
+        : h.runtime.control.cancel(h.operation, "cancel-run");
     const control = request.then((result) => {
       stopped = true;
       return result;
@@ -209,7 +209,7 @@ it.each(["task", "run"] as const)(
         .tasks.find(({ taskId }) => taskId === "data.required"),
     ).toMatchObject({ status: "cancelled", outputRefs: [] });
     expect(() =>
-      h.runtime.dispatch.recoverInterrupted(
+      h.runtime.control.recoverInterrupted(
         h.operation,
         [{ taskId: "data.required", attempt: 1 }],
         "recover-held",
@@ -267,7 +267,7 @@ it("preserves cancellation record failures through scheduling and the independen
   const work = observe(h.schedule("required"));
   const signal = await pause.started.promise;
   const control = observe(
-    h.runtime.dispatch.cancelTask(
+    h.runtime.control.cancelTask(
       h.operation,
       {
         taskId: "data.required",

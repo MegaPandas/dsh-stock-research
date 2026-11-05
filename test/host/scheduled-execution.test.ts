@@ -12,6 +12,7 @@ import { DispatchBridge } from "../../src/host/dispatch/index.js";
 import type { SchedulerExecution } from "../../src/services/scheduler/index.js";
 import { DecisionService } from "../../src/services/decisions.js";
 import { DigestService } from "../../src/services/digest/index.js";
+import { ExecutionControl } from "../../src/services/execution-control.js";
 import { CollectionRunService } from "../../src/services/collection-run/index.js";
 import { generateHandoffDigest } from "../../src/services/digest/handoff.js";
 import { agentAnalysisReport } from "../fixtures/analysis-report.js";
@@ -33,11 +34,12 @@ async function host(...args: Parameters<typeof dispatchHost>) {
   const h = await dispatchHost(...args);
   cleanups.push(h.close);
   const operations = {
-    ...createDispatchOperations(h.bridge),
-    ...createCollectionTaskOperations(h.bridge),
+    ...createDispatchOperations(h.bridge, h.control),
+    ...createCollectionTaskOperations(h.collectionRuns, h.control),
     ...createServiceTaskOperations(
-      h.bridge,
+      h.digests,
       new DecisionService(h.runs, () => "2024-01-04T00:00:00.000Z"),
+      h.control,
     ),
   };
   const execute = createScheduledResearchExecutor(
@@ -172,6 +174,12 @@ it("finalizes the validated fixed draft without creating a role execution", asyn
   const c = decisionFixture();
   cleanups.push(c.close);
   const digests = new DigestService(c.runs, c.artifacts, generateHandoffDigest);
+  const collections = new CollectionRunService(c.runs, {
+    collectNode: async () => {
+      throw new Error("Unexpected fixture collection");
+    },
+  });
+  const control = new ExecutionControl(c.runs, [digests, collections]);
   const bridge = new DispatchBridge(
     h.ctx,
     c.runs,
@@ -179,21 +187,20 @@ it("finalizes the validated fixed draft without creating a role execution", asyn
     () => {
       throw new Error("Finalization must not prepare a role");
     },
-    digests,
-    new CollectionRunService(c.runs, {
-      collectNode: async () => {
-        throw new Error("Unexpected fixture collection");
-      },
-    }),
+    control,
   );
-  cleanups.push(() => bridge.close());
+  cleanups.push(() => control.close());
   const binding = h.bindings.require(h.parent.agent).binding;
   if (binding.kind !== "coordinator") throw new Error("Expected coordinator");
   binding.runIds = [...binding.runIds, c.operation.runId];
   const execute = createScheduledResearchExecutor(bridge, h.bindings, {
-    ...createDispatchOperations(bridge),
-    ...createCollectionTaskOperations(bridge),
-    ...createServiceTaskOperations(bridge, new DecisionService(c.runs, c.now)),
+    ...createDispatchOperations(bridge, control),
+    ...createCollectionTaskOperations(collections, control),
+    ...createServiceTaskOperations(
+      digests,
+      new DecisionService(c.runs, c.now),
+      control,
+    ),
   });
   await execute(
     h.parent.agent,
@@ -269,7 +276,7 @@ it("skips stale attempts and unmet dependencies without claiming or retrying the
     attempt: 0,
   });
   await h.schedule(h.selection("analysis"));
-  await h.bridge.redo(h.operation, "analysis", "redo");
+  await h.control.redo(h.operation, "analysis", "redo");
   await h.schedule(h.selection("analysis"));
   expect(h.runs.view(h.operation).tasks[0]).toMatchObject({
     status: "pending",
@@ -317,7 +324,10 @@ it("settles every member when a together group is stopped before provisioning", 
     execution,
     new AbortController().signal,
   );
-  await h.bridge.cancel({ runId, identity: h.parent.agent.id }, "cancel-group");
+  await h.control.cancel(
+    { runId, identity: h.parent.agent.id },
+    "cancel-group",
+  );
   await work;
   expect(
     h.runs
@@ -334,7 +344,7 @@ it("settles every member when a together group is stopped before provisioning", 
 it("settles an owner stop before role provisioning without treating it as a scheduler failure", async () => {
   const h = await host([]);
   const work = h.schedule(h.selection("analysis"));
-  await h.bridge.cancelTask(
+  await h.control.cancelTask(
     h.operation,
     { taskId: "analysis", expectedAttempt: 1, reason: "Withdraw" },
     "cancel",
@@ -350,14 +360,14 @@ it("rechecks cancellation after a replacement waits for the old execution to rel
   const h = await host([{ kind: "wait", gate }, { kind: "save" }]);
   const first = h.schedule(h.selection("analysis"));
   await gate.started.promise;
-  const cancel = h.bridge.cancelTask(
+  const cancel = h.control.cancelTask(
     h.operation,
     { taskId: "analysis", expectedAttempt: 1, reason: "Replace" },
     "cancel",
   );
-  const redo = h.bridge.redo(h.operation, "analysis", "redo");
+  const redo = h.control.redo(h.operation, "analysis", "redo");
   const second = h.schedule(h.selection("analysis", 2));
-  const cancelAgain = h.bridge.cancelTask(
+  const cancelAgain = h.control.cancelTask(
     h.operation,
     { taskId: "analysis", expectedAttempt: 1, reason: "Withdraw replacement" },
     "cancel-again",
@@ -372,7 +382,7 @@ it("rechecks cancellation after a replacement waits for the old execution to rel
     attempt: 1,
   });
   expect(h.prepared).toHaveLength(1);
-  await h.bridge.redo(h.operation, "analysis", "redo-again");
+  await h.control.redo(h.operation, "analysis", "redo-again");
   await h.schedule(h.selection("analysis", 2));
   expect(h.runs.view(h.operation).tasks[0]).toMatchObject({
     status: "succeeded",
@@ -392,7 +402,7 @@ it("settles a stopped digest only after its owned execution releases", async () 
     returned = true;
   });
   await gate.started.promise;
-  const stopping = h.bridge.cancelTask(
+  const stopping = h.control.cancelTask(
     h.operation,
     { taskId: "digest", expectedAttempt: 1, reason: "Stop summary" },
     "cancel-digest",
@@ -437,7 +447,7 @@ it.each([
       .schedule(h.selection("digest"))
       .catch((cause: unknown) => cause);
     await gate.started.promise;
-    const stopping = h.bridge.cancelTask(
+    const stopping = h.control.cancelTask(
       h.operation,
       { taskId: "digest", expectedAttempt: 1, reason: "Stop summary" },
       "cancel-digest",
@@ -474,14 +484,14 @@ it("propagates cleanup and stop-barrier failures despite the published cancellat
     .schedule(h.selection("analysis"))
     .catch((cause: unknown) => cause);
   await gate.started.promise;
-  const stopping = h.bridge
+  const stopping = h.control
     .cancelTask(
       h.operation,
       { taskId: "analysis", expectedAttempt: 1, reason: "Stop role" },
       "cancel",
     )
     .catch((cause: unknown) => cause);
-  const redo = h.bridge
+  const redo = h.control
     .redo(h.operation, "analysis", "redo")
     .catch((cause: unknown) => cause);
   const replacement = h

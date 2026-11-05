@@ -9,6 +9,7 @@ import {
   ArtifactService,
   DecisionService,
   DigestService,
+  ExecutionControl,
   MemoryService,
   MemoryStore,
   NumberService,
@@ -49,6 +50,7 @@ let cache;
 let queries;
 let taskQueries;
 let memory;
+let control;
 try {
   root = new DataRoot(directory);
   const runs = createRunService(
@@ -115,6 +117,7 @@ try {
   const digests = new DigestService(runs, artifacts, async () => {
     throw new Error("No package fixture model requests");
   });
+  control = new ExecutionControl(runs, [digests]);
   const decisions = new DecisionService(runs, () => "2024-01-04T00:00:00.000Z");
   const policy = {
     freshness: {
@@ -138,7 +141,7 @@ try {
     ...createDataTools({ runs, queries, taskQueries }, bindings, policy),
     ...createWriteTools({ artifacts, memory }, bindings, policy),
     ...createServiceTaskTools(
-      createServiceTaskOperations(digests, decisions),
+      createServiceTaskOperations(digests, decisions, control),
       bindings,
     ),
   ];
@@ -319,7 +322,7 @@ try {
   );
 } finally {
   try {
-    await memory?.close();
+    await Promise.all([control?.close(), memory?.close()]);
   } finally {
     try {
       await Promise.all([taskQueries?.close(), queries?.close()]);
