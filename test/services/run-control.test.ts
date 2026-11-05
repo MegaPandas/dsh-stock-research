@@ -140,6 +140,27 @@ afterEach(() => {
 });
 
 describe("run control transactions", () => {
+  it("keeps claimed input versions in reference metadata after current outputs are withdrawn", () => {
+    const { service, op, runId } = setup();
+    const original = complete(service, runId, "a");
+    const downstream = claim(service, runId, "d");
+    const before = service.referenceContext(runId);
+    expect(before.outputRefs).toEqual([original.ref]);
+    expect(before.attempt("d", downstream.attempt).inputRefs).toEqual([
+      original.ref,
+    ]);
+    service.redo(op, "a", "redo");
+    const after = service.referenceContext(runId);
+    expect(after.outputRefs).toEqual([]);
+    expect(after.attempt("d", downstream.attempt)).toMatchObject({
+      current: false,
+      inputRefs: [original.ref],
+    });
+    expect(service.readArtifact(original.ref).content).toEqual(
+      original.artifact,
+    );
+  });
+
   it("publishes redo and its replacement instruction together before the next claim", () => {
     const { service, op, runId } = setup();
     const original = complete(service, runId, "a");

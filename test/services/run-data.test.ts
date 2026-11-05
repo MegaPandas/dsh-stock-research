@@ -167,6 +167,62 @@ afterEach(() => {
 });
 
 describe("task data registration", () => {
+  it.each(["redo", "cancel"] as const)(
+    "withdraws references after %s while preserving history and independent work",
+    (transition) => {
+      const { service, op, runId } = setup();
+      const control = { runId, identity: "owner" };
+      const evidence = service.recordEvidence(
+        op,
+        evidenceQuery,
+        data(),
+        "data",
+      );
+      const independent = claim(service, runId, "b", "claim-b");
+      const before = service.referenceContext(runId);
+      expect(before.attempt(op.taskId, op.attempt).current).toBe(true);
+
+      if (transition === "redo") service.redo(control, "a", "redo");
+      else
+        service.cancelTask(
+          control,
+          { taskId: "a", expectedAttempt: 1, reason: "Withdraw evidence" },
+          "cancel-a",
+        );
+
+      const after = service.referenceContext(runId);
+      expect(after.attempt(op.taskId, op.attempt).current).toBe(false);
+      expect(
+        after.attempt(independent.taskId, independent.attempt).current,
+      ).toBe(true);
+      expect(after.evidence).toEqual(before.evidence);
+      expect(service.readEvidence(evidence).envelope.data).toEqual({
+        price: 123,
+        volume: 0,
+      });
+      expect(before.attempt(op.taskId, op.attempt).current).toBe(true);
+    },
+  );
+
+  it("distinguishes failure from withdrawal until a replacement attempt is claimed", () => {
+    const { service, op, runId } = setup();
+    service.failAttempt(op, { code: "FAILED", message: "Retry" }, "fail");
+    expect(service.referenceContext(runId).attempt("a", 1)).toMatchObject({
+      current: true,
+      failed: true,
+    });
+    const next = claim(service, runId, "a", "claim-a2");
+    const context = service.referenceContext(runId);
+    expect(context.attempt("a", 1)).toMatchObject({
+      current: false,
+      failed: true,
+    });
+    expect(context.attempt("a", next.attempt)).toMatchObject({
+      current: true,
+      failed: false,
+    });
+  });
+
   it("preflights both actions with the run scope without writing state or files", () => {
     const { service, store, op, path, runId } = setup();
     const saved = store.read(runId);

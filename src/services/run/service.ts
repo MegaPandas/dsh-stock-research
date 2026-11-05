@@ -1,6 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import type { TaskService } from "../../contracts/workflow.js";
-import type { RunAccess } from "../../contracts/run-access.js";
+import type {
+  RunAccess,
+  RunReferenceContext,
+} from "../../contracts/run-access.js";
 import { valuationDependencyIds } from "../../valuation/dependencies.js";
 import type { ValuationCalculation } from "../../contracts/valuation.js";
 import type { ValuationCalculationRegistration } from "../../contracts/runs.js";
@@ -78,6 +81,7 @@ import type {
 import type { RunStore } from "../../runs/store.js";
 import { validateRunDefinition } from "../definition.js";
 import { assertStoredRun } from "./state.js";
+import { referenceContext } from "./references.js";
 import {
   blockRun,
   cancelRun,
@@ -1185,6 +1189,10 @@ export class RunService implements RunAccess {
       evidence: run.evidence,
       artifacts: run.artifacts,
     };
+  }
+
+  referenceContext(runId: string): RunReferenceContext {
+    return referenceContext(this.read(runId));
   }
 
   readArtifact(ref: ArtifactRef): ArtifactVersion {

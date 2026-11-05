@@ -202,6 +202,8 @@ export type {
   RunCommands,
   RunLifecycle,
   RunReader,
+  RunReferenceAttempt,
+  RunReferenceContext,
 } from "./contracts/run-access.js";
 export type {
   ReplayEvidenceSource,

@@ -3,7 +3,7 @@ import type {
   ArtifactVersion,
   DecisionDraftValidation,
 } from "./artifacts.js";
-import type { ArtifactRef, SourceRef } from "./data.js";
+import type { ArtifactRef, ResearchScope, SourceRef } from "./data.js";
 import type { NumberContext } from "./numbers.js";
 import type {
   ReplayEvidenceSource,
@@ -48,8 +48,26 @@ import type {
   MemoryInputRegistration,
   MemorySnapshotEntry,
   RegisteredEvidenceRecord,
+  RunEvidence,
 } from "./task-data.js";
 import type { ValuationCalculation } from "./valuation.js";
+
+export interface RunReferenceAttempt {
+  /** Latest attempt whose references have not been withdrawn by redo or cancellation. */
+  current: boolean;
+  failed: boolean;
+  inputRefs: ArtifactRef[];
+}
+
+/** Fixed metadata for one synchronous operation; registered attempts only. */
+export interface RunReferenceContext {
+  runId: string;
+  scope: ResearchScope;
+  evidence: RunEvidence[];
+  artifacts: ResearchRun["artifacts"];
+  outputRefs: ArtifactRef[];
+  attempt(taskId: string, attempt: number): RunReferenceAttempt;
+}
 
 export interface RunReader {
   view(operation: Pick<RunOperation, "runId">): RunView;
@@ -71,6 +89,7 @@ export interface RunReader {
   readDefinition(runId: string): OpenRunInput["definition"];
   replaySnapshot(runId: string): ReplaySnapshot | null;
   numberContext(runId: string): NumberContext;
+  referenceContext(runId: string): RunReferenceContext;
 }
 
 export interface RunChanges {
