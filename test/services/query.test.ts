@@ -285,6 +285,45 @@ describe("query service composition", () => {
     ).toBe(10);
   });
 
+  it("shares a concurrent cache read while preserving copies, hit counts and later expiry", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2024-01-09T12:00:00.000Z"));
+    const context = setup();
+    context.cache.set(cacheKey(), result(), 10);
+    const read = vi.spyOn(context.cache, "get");
+    const frames = await Promise.all(
+      Array.from({ length: 3 }, () => context.service.query(scope, request)),
+    );
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(context.query).not.toHaveBeenCalled();
+    expect(frames).toEqual([result(), result(), result()]);
+    frames[0]!.data.bars[0]!.close = 999;
+    expect(frames[1]!.data.bars[0]!.close).toBe(10);
+    expect(context.service.health(scope).sources[0]!.cacheHits).toBe(3);
+    expect(await context.service.query(scope, request)).toEqual(result());
+    expect(read).toHaveBeenCalledTimes(2);
+
+    vi.setSystemTime(new Date("2024-01-09T12:00:00.011Z"));
+    await context.service.query(scope, request);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(context.query).toHaveBeenCalledTimes(1);
+    expect(context.service.health(scope).sources[0]!.cacheHits).toBe(4);
+  });
+
+  it("cancels one cached-query consumer without cancelling another", async () => {
+    const context = setup();
+    context.cache.set(cacheKey(), result(), 60000);
+    const controller = new AbortController();
+    const reason = new Error("cached query cancelled");
+    const cancelled = context.service.query(scope, request, controller.signal);
+    const surviving = context.service.query(scope, request);
+    controller.abort(reason);
+    await expect(cancelled).rejects.toBe(reason);
+    expect(await surviving).toEqual(result());
+    expect(context.query).not.toHaveBeenCalled();
+    expect(context.service.health(scope).sources[0]!.cacheHits).toBe(1);
+  });
+
   it("closes task queries without cancelling a shared ordinary query or closing its kernel", async () => {
     const context = setup();
     const pending = gate(context);

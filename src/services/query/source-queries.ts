@@ -23,6 +23,10 @@ type SourceObservation = Pick<
   SourceHealth,
   "cacheHits" | "sourceCalls" | "lastQuery"
 >;
+interface SourceResult {
+  envelope: SourceEnvelope;
+  cacheHit: boolean;
+}
 
 function sourceKey(request: Pick<SourceQuery, "dataset" | "provider">): string {
   return `${request.dataset}/${request.provider}`;
@@ -37,7 +41,7 @@ function errorCode(cause: unknown): string {
 
 /** Owns raw source requests, their shared execution and observed cache activity. */
 export class SourceQueries {
-  readonly #flights = new SharedQueries<SourceEnvelope>();
+  readonly #flights = new SharedQueries<SourceResult>();
   readonly #observations = new Map<string, SourceObservation>();
 
   constructor(
@@ -98,27 +102,29 @@ export class SourceQueries {
       adapterVersion: selected.capability.adapterVersion,
       normalizationVersion: selected.capability.normalizationVersion,
     };
-    const cached = this.cache.get<SourceData>(key);
-    if (cached !== undefined) {
-      observation.cacheHits++;
-      return cached;
-    }
     const identity = createCacheKey(key);
-    const envelope = await this.#flights.run(
+    const result = await this.#flights.run(
       identity,
       identity,
-      (producerSignal) =>
-        this.fetch(
-          selected,
-          key,
-          this.cachePolicy[request.dataset],
-          observation,
-          producerSignal,
-        ),
+      async (producerSignal) => {
+        const cached = this.cache.get<SourceData>(key);
+        if (cached !== undefined) return { envelope: cached, cacheHit: true };
+        return {
+          envelope: await this.fetch(
+            selected,
+            key,
+            this.cachePolicy[request.dataset],
+            observation,
+            producerSignal,
+          ),
+          cacheHit: false,
+        };
+      },
       signal,
     );
+    if (result.cacheHit) observation.cacheHits++;
     // Each consumer receives its own snapshot, including ordinary/task co-consumers.
-    return structuredClone(envelope);
+    return structuredClone(result.envelope);
   }
 
   private async fetch(
