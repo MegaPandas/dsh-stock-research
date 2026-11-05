@@ -248,6 +248,12 @@ it("shares calculation citation reads across one submission and observes later i
     );
     // Citation checks and the numeric batch share this submission's fixed records.
     expect(calculationReads).toHaveLength(2);
+    // One definition, reference context and input catalog, plus two calculation reads.
+    expect(
+      read.mock.calls.filter(([path]) =>
+        String(path).endsWith("/manifest.json"),
+      ),
+    ).toHaveLength(5);
   } finally {
     read.mockRestore();
   }

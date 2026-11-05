@@ -22,7 +22,11 @@ import { EvidenceTimeError, verifyEvidence } from "../../evidence/checks.js";
 import { readPointer, SelectorError } from "../../json/pointer.js";
 import { referenceField } from "../../evidence/fields.js";
 import { artifactKey } from "../../contracts/artifact-identity.js";
-import type { RunCommands, RunReader } from "../../contracts/run-access.js";
+import type {
+  RunCommands,
+  RunReader,
+  RunReferenceContext,
+} from "../../contracts/run-access.js";
 import type { ValuationCalculation } from "../../contracts/valuation.js";
 import { ArtifactInputs } from "../artifact-inputs.js";
 import {
@@ -96,7 +100,12 @@ export class ArtifactService {
     const valuation = definition.tasks.find(
       ({ id }) => id === operation.taskId,
     )!.valuation;
-    const calculations = createValuationReader(this.runs, operation.runId);
+    const context = this.runs.referenceContext(operation.runId);
+    const calculations = createValuationReader(
+      this.runs,
+      operation.runId,
+      context,
+    );
     for (const content of captured) {
       if (
         ((valuation === "research" && content.kind === "analysis") ||
@@ -132,7 +141,7 @@ export class ArtifactService {
         );
       }
     }
-    this.checkReferences(operation, captured, calculations.read);
+    this.checkReferences(operation, captured, context, calculations.read);
     const checks = this.numbers.checkNumbersBatch(
       operation,
       captured.flatMap((content, index) =>
@@ -146,13 +155,12 @@ export class ArtifactService {
               },
             ],
       ),
-      calculations.read,
+      { references: context, readCalculation: calculations.read },
     );
     if (checks.some((check) => !check.passed))
       throw new ArtifactNumberError(checks);
     const draft = captured.find((content) => content.kind === "decision_draft");
     if (draft === undefined) return { contents: captured };
-    const context = this.runs.referenceContext(operation.runId);
     const pending: ResearchArtifactVersion = {
       ref: {
         runId: operation.runId,
@@ -201,9 +209,9 @@ export class ArtifactService {
   private checkReferences(
     operation: TaskOperation,
     contents: ResearchArtifactInput[],
+    context: RunReferenceContext,
     readCalculation: (id: string) => ValuationCalculation,
   ): void {
-    const context = this.runs.referenceContext(operation.runId);
     const attempt = context.attempt(operation.taskId, operation.attempt);
     const registered = new Set(
       context.artifacts.map((entry) => artifactKey(entry.ref)),

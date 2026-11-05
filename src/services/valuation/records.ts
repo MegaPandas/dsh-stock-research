@@ -1,6 +1,9 @@
 import catalogue from "../../valuation/methods.json" with { type: "json" };
 import { ResearchError } from "../../contracts/errors.js";
-import type { RunReader } from "../../contracts/run-access.js";
+import type {
+  RunReader,
+  RunReferenceContext,
+} from "../../contracts/run-access.js";
 import { VALUATION_METHODS_INPUT } from "../../contracts/valuation.js";
 import type { ValuationCalculation } from "../../contracts/valuation.js";
 import type { RunInputCatalog } from "../../contracts/runs.js";
@@ -46,8 +49,8 @@ function readMethods(
 function calculationIndex(
   runs: Pick<RunReader, "referenceContext" | "inputCatalog">,
   runId: string,
+  context = runs.referenceContext(runId),
 ) {
-  const context = runs.referenceContext(runId);
   const catalog = runs.inputCatalog(runId);
   const entries = new Map(
     catalog.inputs
@@ -71,9 +74,13 @@ function calculationIndex(
 }
 
 /** The reader belongs to one synchronous operation; later calls observe redo/cancellation. */
-export function createValuationReader(runs: CalculationReader, runId: string) {
+export function createValuationReader(
+  runs: CalculationReader,
+  runId: string,
+  context?: RunReferenceContext,
+) {
   let index: ReturnType<typeof calculationIndex> | undefined;
-  const resolveIndex = () => (index ??= calculationIndex(runs, runId));
+  const resolveIndex = () => (index ??= calculationIndex(runs, runId, context));
   let methodIds: string[] | undefined;
   const records = new Map<string, ValuationCalculation>();
   function read(id: string): ValuationCalculation {

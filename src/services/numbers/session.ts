@@ -9,6 +9,7 @@ import { ResearchError } from "../../contracts/errors.js";
 import type {
   ClaimCheck,
   NumberCheck,
+  NumberCheckContext,
   NumberIssueCode,
   NumberTarget,
   NumberWarning,
@@ -77,11 +78,12 @@ export class NumberCheckSession {
   constructor(
     private readonly runs: NumberReads,
     runId: string,
-    readCalculation?: (id: string) => ValuationCalculation,
+    context?: NumberCheckContext,
   ) {
-    this.context = runs.referenceContext(runId);
+    this.context = context?.references ?? runs.referenceContext(runId);
     this.readCalculation =
-      readCalculation ?? createValuationReader(runs, runId).read;
+      context?.readCalculation ??
+      createValuationReader(runs, runId, this.context).read;
   }
 
   check(captured: NumberTarget): NumberCheck {

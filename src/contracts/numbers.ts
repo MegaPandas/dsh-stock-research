@@ -1,5 +1,6 @@
 import type { ArtifactInput, NumericClaim } from "./artifacts.js";
 import type { ArtifactRef, DataGap, ResearchScope, SourceRef } from "./data.js";
+import type { RunReferenceContext } from "./run-access.js";
 import type { RunOperation } from "./runs.js";
 import type { ValuationCalculation } from "./valuation.js";
 
@@ -8,9 +9,14 @@ export interface NumberChecker {
   checkNumbersBatch(
     operation: RunOperation,
     targets: readonly NumberTarget[],
-    /** Fixed calculations from this synchronous operation and authorized run. */
-    readCalculation?: (id: string) => ValuationCalculation,
+    context?: NumberCheckContext,
   ): NumberCheck[];
+}
+
+/** Shared reads for one synchronous operation in the authorized run. */
+export interface NumberCheckContext {
+  references: RunReferenceContext;
+  readCalculation: (id: string) => ValuationCalculation;
 }
 
 export type NumberTarget =
