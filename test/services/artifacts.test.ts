@@ -28,7 +28,7 @@ class CountedNumbers extends NumberService {
   }
 }
 const cleanups: (() => void)[] = [];
-function setup() {
+function setup(independentTask = false) {
   const directory = fs.mkdtempSync(join(tmpdir(), "dsh-artifacts-"));
   const root = new DataRoot(directory);
   cleanups.push(() => {
@@ -62,6 +62,7 @@ function setup() {
         mode: "quick",
         tasks: [
           task("a"),
+          ...(independentTask ? [task("independent")] : []),
           task("b", ["a"]),
           {
             ...task("review", ["a"]),
@@ -665,6 +666,49 @@ describe("artifact submission boundary", () => {
       c.artifacts.submitArtifact(next, [content], "submit"),
     ).toThrowError(expect.objectContaining({ code: "INVALID_ARTIFACT" }));
     expect(c.runs.readEvidence(c.source).evidenceId).toBe(c.source.evidenceId);
+  });
+
+  it("rejects numeric and qualitative references to cancelled evidence before committing independent work", () => {
+    const c = setup(true);
+    const independent = c.claim("independent");
+    const numeric = c.analysis();
+    const citation = c.analysis();
+    citation.claims = [];
+    citation.body = "Qualitative finding";
+    citation.payload.findings[0]!.numbers = [];
+    citation.payload.findings[0]!.evidence = [c.source];
+    c.artifacts.validateArtifact(independent, [numeric], "numeric-before");
+    c.artifacts.validateArtifact(independent, [citation], "citation-before");
+    c.runs.cancelTask(
+      c.operation,
+      { taskId: "a", expectedAttempt: 1, reason: "Withdraw evidence" },
+      "cancel-a",
+    );
+    const before = c.runs.view(c.operation);
+    expect(() =>
+      c.artifacts.submitArtifact(independent, [numeric], "numeric"),
+    ).toThrowError(expect.objectContaining({ code: "NUMBER_MISMATCH" }));
+    expect(() =>
+      c.artifacts.submitArtifact(independent, [citation], "citation"),
+    ).toThrowError(expect.objectContaining({ code: "INVALID_ARTIFACT" }));
+    expect(c.runs.view(c.operation)).toEqual(before);
+    expect(c.runs.referenceContext(c.runId).artifacts).toEqual([]);
+    expect(c.runs.readEvidence(c.source).evidenceId).toBe(c.source.evidenceId);
+
+    const current = c.runs.recordEvidence(
+      independent,
+      { dataset: "market", provider: "fixture", parameters: {} },
+      c.frame(),
+      "independent-data",
+    );
+    citation.payload.findings[0]!.evidence = [current];
+    const saved = c.artifacts.submitArtifact(
+      independent,
+      [citation],
+      "citation",
+    );
+    expect(saved.refs).toHaveLength(1);
+    expect(c.runs.readArtifact(saved.refs[0]!).content).toEqual(citation);
   });
 
   it("requires digest upstream versions to match its declared inputs", () => {

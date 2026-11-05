@@ -54,6 +54,7 @@ export class ArtifactService {
       RunReader,
       | "readDefinition"
       | "numberContext"
+      | "referenceContext"
       | "readEvidence"
       | "readArtifact"
       | "inputCatalog"
@@ -152,7 +153,7 @@ export class ArtifactService {
       throw new ArtifactNumberError(checks);
     const draft = captured.find((content) => content.kind === "decision_draft");
     if (draft === undefined) return { contents: captured };
-    const context = this.runs.numberContext(operation.runId);
+    const context = this.runs.referenceContext(operation.runId);
     const pending: ResearchArtifactVersion = {
       ref: {
         runId: operation.runId,
@@ -176,12 +177,7 @@ export class ArtifactService {
     try {
       checkDecisionRequirements(
         definition.tasks,
-        [
-          ...context.tasks
-            .flatMap((task) => task.outputRefs)
-            .map((ref) => inputs.artifact(ref)),
-          pending,
-        ],
+        [...context.outputRefs.map((ref) => inputs.artifact(ref)), pending],
         inputs,
         context.scope.cutoff,
       );
@@ -208,10 +204,8 @@ export class ArtifactService {
     contents: ResearchArtifactInput[],
     readCalculation: (id: string) => ValuationCalculation,
   ): void {
-    const context = this.runs.numberContext(operation.runId);
-    const attempt = context.tasks
-      .find((task) => task.taskId === operation.taskId)!
-      .attempts.find((attempt) => attempt.number === operation.attempt)!;
+    const context = this.runs.referenceContext(operation.runId);
+    const attempt = context.attempt(operation.taskId, operation.attempt);
     const registered = new Set(
       context.artifacts.map((entry) => artifactKey(entry.ref)),
     );
@@ -296,10 +290,7 @@ export class ArtifactService {
         const key = JSON.stringify(ref);
         if (checkedSources.has(key)) continue;
         const { entry, record } = sourceRecord(ref);
-        const latest = context.tasks
-          .find((task) => task.taskId === entry.taskId)!
-          .attempts.at(-1)!;
-        if (latest.number !== entry.attempt || latest.status === "invalidated")
+        if (!context.attempt(entry.taskId, entry.attempt).current)
           invalid("Payload evidence belongs to a superseded attempt.");
         try {
           verifyEvidence(

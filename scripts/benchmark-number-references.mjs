@@ -82,25 +82,7 @@ function content(claims, inputRefs = []) {
 }
 
 function fixture(registrations) {
-  const tasks = Array.from({ length: 22 }, (_, index) => ({
-    taskId: `task-${index}`,
-    status: "running",
-    outputRefs: [],
-    attempts: [
-      {
-        number: 1,
-        status: "running",
-        inputRefs: [],
-        outputRefs: [],
-        instructionVersion: 1,
-        sessionId: null,
-        startedAt: cutoff,
-        endedAt: null,
-        failure: null,
-      },
-    ],
-  }));
-  const taskId = tasks.at(-1).taskId;
+  const taskId = "analyst";
   const evidence = Array.from({ length: registrations }, (_, index) => ({
     evidenceId: `evidence-${index}`,
     taskId,
@@ -117,7 +99,14 @@ function fixture(registrations) {
   let evidenceReads = 0;
   let artifactReads = 0;
   const reader = {
-    numberContext: () => ({ runId, scope, tasks, evidence, artifacts }),
+    referenceContext: () => ({
+      runId,
+      scope,
+      evidence,
+      artifacts,
+      outputRefs: [],
+      attempt: () => ({ current: true, failed: false, inputRefs: [] }),
+    }),
     readEvidence: (ref) => {
       evidenceReads++;
       return {
@@ -216,7 +205,6 @@ for (const registrations of [1, 100, 1000]) {
       const times = Array.from({ length: samples }, run).sort((a, b) => a - b);
       measurements.push({
         registrationsPerKind: registrations,
-        tasks: 22,
         claims: count,
         kind,
         medianMs: times[Math.floor(samples / 2)],
@@ -235,7 +223,7 @@ console.log(
       cpu: cpus()[0]?.model,
       samples,
       source:
-        "synthetic in-memory reader; last registered reference reused; measures numeric gate and lookup scaling, excludes storage, sources and models",
+        "synthetic in-memory reader with current attempt metadata; last registered reference reused; measures numeric gate and lookup scaling, excludes storage, sources and models",
       measurements,
     },
     null,

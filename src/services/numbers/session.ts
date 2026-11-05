@@ -9,7 +9,6 @@ import { ResearchError } from "../../contracts/errors.js";
 import type {
   ClaimCheck,
   NumberCheck,
-  NumberContext,
   NumberIssueCode,
   NumberTarget,
   NumberWarning,
@@ -28,7 +27,10 @@ import {
   referenceField,
   type NumberField,
 } from "../../evidence/fields.js";
-import type { RunReader } from "../../contracts/run-access.js";
+import type {
+  RunReader,
+  RunReferenceContext,
+} from "../../contracts/run-access.js";
 import type { ValuationCalculation } from "../../contracts/valuation.js";
 import { createValuationReader } from "../valuation/records.js";
 
@@ -56,6 +58,7 @@ interface ResolvedNumber {
 export type NumberReads = Pick<
   RunReader,
   | "numberContext"
+  | "referenceContext"
   | "readArtifact"
   | "readEvidence"
   | "inputCatalog"
@@ -64,7 +67,7 @@ export type NumberReads = Pick<
 
 /** Own fixed reads for one synchronous group; each target keeps its local calculation state. */
 export class NumberCheckSession {
-  private readonly context: NumberContext;
+  private readonly context: RunReferenceContext;
   private readonly artifacts = new Map<string, ArtifactVersion>();
   private readonly evidence = new Map<
     string,
@@ -77,7 +80,7 @@ export class NumberCheckSession {
     runId: string,
     readCalculation?: (id: string) => ValuationCalculation,
   ) {
-    this.context = runs.numberContext(runId);
+    this.context = runs.referenceContext(runId);
     this.readCalculation =
       readCalculation ?? createValuationReader(runs, runId).read;
   }
@@ -130,17 +133,8 @@ export class NumberCheckSession {
       );
       if (entry === undefined)
         fail("reference", "The evidence is not registered.");
-      if (current) {
-        const latest = context.tasks
-          .find((task) => task.taskId === entry.taskId)!
-          .attempts.at(-1)!;
-        if (
-          latest.number !== entry.attempt ||
-          latest.status === "invalidated" ||
-          latest.status === "cancelled"
-        )
-          fail("reference", "The evidence belongs to a superseded attempt.");
-      }
+      if (current && !context.attempt(entry.taskId, entry.attempt).current)
+        fail("reference", "The evidence belongs to a superseded attempt.");
       let record = evidence.get(ref.evidenceId);
       if (record === undefined) {
         record = this.runs.readEvidence<EvidenceData>(ref);
