@@ -4,7 +4,7 @@ import { cpus } from "node:os";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, URL } from "node:url";
 
 const baselinePath = process.argv[2];
 if (baselinePath === undefined)
@@ -105,7 +105,7 @@ function runner(core, scenario, dates) {
 }
 
 function stableResult(envelope) {
-  const result = structuredClone(envelope);
+  const result = { ...envelope, source: { ...envelope.source } };
   delete result.retrievedAt;
   // Query ordering is transport-equivalent; all parameters must still match.
   const url = new URL(result.source.url);
