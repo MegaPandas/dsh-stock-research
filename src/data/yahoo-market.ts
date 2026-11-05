@@ -36,7 +36,7 @@ export class YahooMarketAdapter {
       },
       signal,
     );
-    const { meta } = response;
+    const { meta, quote } = response;
     if (
       meta.symbol !== symbol ||
       meta.currency !== "USD" ||
@@ -48,13 +48,13 @@ export class YahooMarketAdapter {
         "security, currency, time zone, interval or instrument does not match the requested stock",
       );
     }
-    const values = response.rows.map((row) => ({
-      date: usTradingDate(row.timestamp * 1000),
-      open: row.open,
-      high: row.high,
-      low: row.low,
-      close: row.close,
-      volume: row.volume,
+    const values = response.timestamps.map((timestamp, index) => ({
+      date: usTradingDate(timestamp * 1000),
+      open: quote.open[index]!,
+      high: quote.high[index]!,
+      low: quote.low[index]!,
+      close: quote.close[index]!,
+      volume: quote.volume[index]!,
     }));
     return marketEnvelope(
       values,

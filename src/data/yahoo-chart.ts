@@ -14,18 +14,18 @@ interface ChartRequest {
   start: string;
   end: string;
 }
-interface ClosingValue {
-  timestamp: number;
-  close: number | null;
+interface ClosingQuote {
+  close: (number | null)[];
 }
-interface OhlcvValue extends ClosingValue {
-  open: number | null;
-  high: number | null;
-  low: number | null;
-  volume: number | null;
+interface OhlcvQuote extends ClosingQuote {
+  open: (number | null)[];
+  high: (number | null)[];
+  low: (number | null)[];
+  volume: (number | null)[];
 }
-interface ChartResponse<Row> {
-  rows: Row[];
+interface ChartResponse<Quote> {
+  timestamps: number[];
+  quote: Quote;
   meta: Record<string, unknown>;
   url: string;
   retrievedAt: string;
@@ -39,18 +39,18 @@ export function yahooChart(
   http: HttpClient,
   request: ChartRequest & { fields: "ohlcv" },
   signal?: AbortSignal,
-): Promise<ChartResponse<OhlcvValue>>;
+): Promise<ChartResponse<OhlcvQuote>>;
 export function yahooChart(
   http: HttpClient,
   request: ChartRequest & { fields: "close" },
   signal?: AbortSignal,
-): Promise<ChartResponse<ClosingValue>>;
-/** Source timestamps and quote values; trading dates and price rules belong to the consumer. */
+): Promise<ChartResponse<ClosingQuote>>;
+/** Aligned source columns; consumers assign trading dates and construct their own rows. */
 export async function yahooChart(
   http: HttpClient,
   request: ChartRequest & { fields: "ohlcv" | "close" },
   signal?: AbortSignal,
-): Promise<ChartResponse<ClosingValue | OhlcvValue>> {
+): Promise<ChartResponse<ClosingQuote | OhlcvQuote>> {
   const ohlcv = request.fields === "ohlcv";
   const url = new URL(yahooChartEndpoint(request.symbol));
   url.search = new URLSearchParams({
@@ -81,7 +81,15 @@ export async function yahooChart(
   const meta = sourceObject(data.meta, "meta");
   if (meta.dataGranularity !== request.interval)
     sourceError("meta.dataGranularity", "interval does not match the request");
-  const timestamps = sourceArray(data.timestamp, "timestamp");
+  const timestamps = sourceArray(data.timestamp, "timestamp").map((value) => {
+    if (
+      typeof value !== "number" ||
+      !Number.isSafeInteger(value) ||
+      !Number.isFinite(new Date(value * 1000).getTime())
+    )
+      sourceError("timestamp", "expected valid integer Unix seconds");
+    return value;
+  });
   const quotes = sourceArray(
     sourceObject(data.indicators, "indicators").quote,
     "indicators.quote",
@@ -89,36 +97,27 @@ export async function yahooChart(
   if (quotes.length !== 1)
     sourceError("indicators.quote", "expected one quote series");
   const quote = sourceObject(quotes[0], "indicators.quote[0]");
-  function column(field: string): unknown[] | undefined {
-    if (ohlcv && quote[field] === undefined) return undefined;
+  function column(field: string): (number | null)[] {
+    if (ohlcv && quote[field] === undefined) return timestamps.map(() => null);
     const values = sourceArray(quote[field], `quote.${field}`);
     if (values.length !== timestamps.length)
       sourceError(`quote.${field}`, "length differs from timestamps");
-    return values;
+    return values.map((value) => sourceNumber(value, field));
   }
-  const closes = column("close");
-  const opens = ohlcv ? column("open") : undefined;
-  const highs = ohlcv ? column("high") : undefined;
-  const lows = ohlcv ? column("low") : undefined;
-  const volumes = ohlcv ? column("volume") : undefined;
-  const rows = timestamps.map((timestamp, index) => {
-    if (
-      typeof timestamp !== "number" ||
-      !Number.isSafeInteger(timestamp) ||
-      !Number.isFinite(new Date(timestamp * 1000).getTime())
-    )
-      sourceError("timestamp", "expected valid integer Unix seconds");
-    const close = sourceNumber(closes?.[index], "close");
-    return ohlcv
+  const close = column("close");
+  return {
+    timestamps,
+    quote: ohlcv
       ? {
-          timestamp,
           close,
-          open: sourceNumber(opens?.[index], "open"),
-          high: sourceNumber(highs?.[index], "high"),
-          low: sourceNumber(lows?.[index], "low"),
-          volume: sourceNumber(volumes?.[index], "volume"),
+          open: column("open"),
+          high: column("high"),
+          low: column("low"),
+          volume: column("volume"),
         }
-      : { timestamp, close };
-  });
-  return { rows, meta, url: url.href, retrievedAt };
+      : { close },
+    meta,
+    url: url.href,
+    retrievedAt,
+  };
 }

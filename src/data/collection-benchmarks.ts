@@ -507,8 +507,9 @@ function yahooTask(
           "expected a valid IANA timezone",
         );
       }
-      const rows = response.rows.map(({ timestamp, close }) => {
+      const rows = response.timestamps.map((timestamp, index) => {
         const date = sourceDate(formatter.format(new Date(timestamp * 1000)));
+        const close = response.quote.close[index]!;
         if (close !== null && close <= 0)
           sourceError(
             "quote.close",
