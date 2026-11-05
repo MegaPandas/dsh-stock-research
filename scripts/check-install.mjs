@@ -120,7 +120,7 @@ async function probe(directory, targetVersion) {
       );
       if (selected.manifest.dependencies?.zod) {
         const dependency = createRequire(selected.manifestPath);
-        assert.equal(dependency("zod/package.json").version, "4.6.6");
+        assert.equal(dependency("zod/package.json").version, "4.6.7");
       }
     }
     // Import only after the official runtime package resolution is active.
@@ -479,7 +479,7 @@ async function install(requestedVersion) {
             ),
             semver: manifest.devDependencies.semver,
           },
-          overrides: { zod: "4.6.6" },
+          overrides: { zod: "4.6.7" },
           dsh: { profile: { bundles: ["@megapandas/dsh-stock-research"] } },
         },
         null,

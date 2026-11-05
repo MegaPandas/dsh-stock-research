@@ -53,7 +53,7 @@ for (const dependency of [
     import.meta.resolve(`@deepseek-ai/${dependency}`),
   );
   const resolved = sdkRequire.resolve("zod/package.json");
-  assert.equal(JSON.parse(readFileSync(resolved, "utf8")).version, "4.6.6");
+  assert.equal(JSON.parse(readFileSync(resolved, "utf8")).version, "4.6.7");
 }
 
 const directory = mkdtempSync(join(tmpdir(), "dsh-stock-runtime-package-"));
@@ -239,7 +239,7 @@ try {
   const reopened = new DataRoot(directory);
   reopened.close();
   console.log(
-    "Runtime/ask/review/application/role public entries: 23 internal tool definitions, no global tools, ask/review commands, real SDK Agent health call, quick plan and recorded role preparation, zero source/model requests, ordered teardown; consuming SDKs resolve Zod 4.6.6.",
+    "Runtime/ask/review/application/role public entries: 23 internal tool definitions, no global tools, ask/review commands, real SDK Agent health call, quick plan and recorded role preparation, zero source/model requests, ordered teardown; consuming SDKs resolve Zod 4.6.7.",
   );
 } finally {
   await plugin?.dispose();
