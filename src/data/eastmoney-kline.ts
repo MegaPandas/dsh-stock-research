@@ -2,7 +2,7 @@ import type { Security } from "../contracts/data.js";
 import { ResearchError } from "../contracts/errors.js";
 import { collectedNumber } from "./collection-utils.js";
 import type { HttpClient } from "./http.js";
-import { type DailyValues, SHARES_PER_LOT, sourceDecimal } from "./market.js";
+import { type DailyValues, SHARES_PER_LOT, sourceNumber } from "./market.js";
 import {
   parseSourceJson,
   sourceArray,
@@ -16,13 +16,13 @@ export const EASTMONEY_KLINE_ENDPOINT =
 const PERIODS = { "1d": "101", "1wk": "102", "1mo": "103" } as const;
 
 interface KlineRequest {
-  security: Pick<Security, "symbol" | "exchange">;
+  secid: string;
   interval: keyof typeof PERIODS;
   start: string;
   end: string;
   count: number;
 }
-interface StockStatistics extends DailyValues {
+interface KlineStatistics extends DailyValues {
   amount: number | null;
   amplitude: number | null;
   changePercent: number | null;
@@ -31,32 +31,37 @@ interface StockStatistics extends DailyValues {
 }
 interface KlineResponse<Row> {
   rows: Row[];
+  name: unknown;
   url: string;
   retrievedAt: string;
 }
 
-export function eastmoneyStockKlines(
+export function eastmoneyKlines(
   http: HttpClient,
   request: KlineRequest & { fields: "ohlcv" },
   signal?: AbortSignal,
 ): Promise<KlineResponse<DailyValues>>;
-export function eastmoneyStockKlines(
+export function eastmoneyKlines(
   http: HttpClient,
   request: KlineRequest & { fields: "statistics" },
   signal?: AbortSignal,
-): Promise<KlineResponse<StockStatistics>>;
-/** Source-native unadjusted stock periods; volume is normalized from lots to shares. */
-export async function eastmoneyStockKlines(
+): Promise<KlineResponse<KlineStatistics>>;
+export function eastmoneyKlines(
   http: HttpClient,
   request: KlineRequest & { fields: "ohlcv" | "statistics" },
   signal?: AbortSignal,
-): Promise<KlineResponse<DailyValues | StockStatistics>> {
-  const code = request.security.symbol.slice(0, 6);
-  const market = request.security.exchange === "SH" ? 1 : 0;
+): Promise<KlineResponse<DailyValues | KlineStatistics>>;
+/** Decode the source's unadjusted periods; quantities retain their native units. */
+export async function eastmoneyKlines(
+  http: HttpClient,
+  request: KlineRequest & { fields: "ohlcv" | "statistics" },
+  signal?: AbortSignal,
+): Promise<KlineResponse<DailyValues | KlineStatistics>> {
+  const [market, code] = request.secid.split(".");
   const statistics = request.fields === "statistics";
   const url = new URL(EASTMONEY_KLINE_ENDPOINT);
   url.search = new URLSearchParams({
-    secid: `${market}.${code}`,
+    secid: request.secid,
     klt: PERIODS[request.interval],
     fqt: "0",
     beg: request.start.replaceAll("-", ""),
@@ -82,11 +87,11 @@ export async function eastmoneyStockKlines(
   if (response.data === null)
     throw new ResearchError(
       "DATA_INSUFFICIENT",
-      "Eastmoney returned no stock data.",
+      `Eastmoney returned no data for ${request.secid}.`,
     );
   const data = sourceObject(response.data, "data");
-  if (data.code !== code || data.market !== market)
-    sourceError("data", "security does not match the request");
+  if (data.code !== code || data.market !== Number(market))
+    sourceError("data", "instrument does not match the request");
   const rows = sourceArray(data.klines, "klines").map((line) => {
     if (typeof line !== "string") sourceError("klines", "expected a CSV row");
     const fields = line.split(",");
@@ -94,16 +99,16 @@ export async function eastmoneyStockKlines(
       sourceError("klines", "row does not contain the requested source fields");
     const bar: DailyValues = {
       date: sourceDate(fields[0]),
-      open: sourceDecimal(fields[1], "open"),
-      close: sourceDecimal(fields[2], "close"),
-      high: sourceDecimal(fields[3], "high"),
-      low: sourceDecimal(fields[4], "low"),
-      volume: sourceDecimal(fields[5], "volume", SHARES_PER_LOT),
+      open: collectedNumber(fields[1], "open"),
+      close: collectedNumber(fields[2], "close"),
+      high: collectedNumber(fields[3], "high"),
+      low: collectedNumber(fields[4], "low"),
+      volume: collectedNumber(fields[5], "volume"),
     };
     return statistics
       ? {
           ...bar,
-          amount: sourceDecimal(fields[6], "amount"),
+          amount: collectedNumber(fields[6], "amount"),
           amplitude: collectedNumber(fields[7], "amplitude"),
           changePercent: collectedNumber(fields[8], "changePercent"),
           change: collectedNumber(fields[9], "change"),
@@ -111,5 +116,40 @@ export async function eastmoneyStockKlines(
         }
       : bar;
   });
-  return { rows, url: url.href, retrievedAt };
+  return { rows, name: data.name, url: url.href, retrievedAt };
+}
+
+type StockRequest = Omit<KlineRequest, "secid"> & {
+  security: Pick<Security, "symbol" | "exchange">;
+};
+
+export function eastmoneyStockKlines(
+  http: HttpClient,
+  request: StockRequest & { fields: "ohlcv" },
+  signal?: AbortSignal,
+): Promise<KlineResponse<DailyValues>>;
+export function eastmoneyStockKlines(
+  http: HttpClient,
+  request: StockRequest & { fields: "statistics" },
+  signal?: AbortSignal,
+): Promise<KlineResponse<KlineStatistics>>;
+/** Each response owns its rows; stock normalization does not affect other callers. */
+export async function eastmoneyStockKlines(
+  http: HttpClient,
+  request: StockRequest & { fields: "ohlcv" | "statistics" },
+  signal?: AbortSignal,
+): Promise<KlineResponse<DailyValues | KlineStatistics>> {
+  const { security, ...selection } = request;
+  const secid = `${security.exchange === "SH" ? 1 : 0}.${security.symbol.slice(0, 6)}`;
+  const response = await eastmoneyKlines(http, { ...selection, secid }, signal);
+  for (const row of response.rows) {
+    for (const field of ["open", "close", "high", "low"] as const)
+      sourceNumber(row[field], field);
+    row.volume = sourceNumber(
+      row.volume === null ? null : row.volume * SHARES_PER_LOT,
+      "volume",
+    );
+    if ("amount" in row) sourceNumber(row.amount, "amount");
+  }
+  return response;
 }

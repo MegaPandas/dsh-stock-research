@@ -8,6 +8,10 @@ import type { ResearchScope } from "../contracts/data.js";
 import { ResearchError } from "../contracts/errors.js";
 import { collectedEnvelope, collectedNumber } from "./collection-utils.js";
 import type { HttpClient } from "./http.js";
+import {
+  EASTMONEY_KLINE_ENDPOINT,
+  eastmoneyKlines,
+} from "./eastmoney-kline.js";
 import { type XueqiuClient, xueqiuDate } from "./xueqiu.js";
 import { SINA_KLINE_ENDPOINT, sinaKlines } from "./sina-kline.js";
 import {
@@ -28,7 +32,6 @@ const WINDOWS = [
   {
     id: "daily",
     interval: "1d",
-    klt: "101",
     count: 60,
     days: 120,
     title: "日线",
@@ -36,7 +39,6 @@ const WINDOWS = [
   {
     id: "weekly",
     interval: "1wk",
-    klt: "102",
     count: 52,
     days: 52 * 7 + 42,
     title: "周线",
@@ -44,7 +46,6 @@ const WINDOWS = [
   {
     id: "monthly",
     interval: "1mo",
-    klt: "103",
     count: 36,
     days: 0,
     title: "月线",
@@ -384,77 +385,50 @@ function eastmoneyTask(
   window: Window,
 ): CollectionTask {
   const { start, end } = bounds(scope, asset, window);
-  const url = new URL("https://push2his.eastmoney.com/api/qt/stock/kline/get");
-  url.search = new URLSearchParams({
-    secid: asset.secid!,
-    klt: window.klt,
-    fqt: "0",
-    beg: start.replaceAll("-", ""),
-    end: end.replaceAll("-", ""),
-    lmt: String(window.count),
-    fields1: "f1,f2,f3,f4,f5,f6",
-    fields2: "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61",
-  }).toString();
   return {
     id: `benchmark.${asset.id}.${window.id}`,
     dataset: "market",
     provider: "eastmoney",
     enabledBy: ["benchmarks", "eastmoney"],
-    endpoint: url.origin + url.pathname,
+    endpoint: EASTMONEY_KLINE_ENDPOINT,
     async run(signal) {
-      const response = parseSourceJson(
-        await http.getText(url, {
-          ...(signal && { signal }),
-          headers: { Referer: "https://quote.eastmoney.com/" },
-        }),
+      const response = await eastmoneyKlines(
+        http,
+        {
+          secid: asset.secid!,
+          interval: window.interval,
+          start,
+          end,
+          count: window.count,
+          fields: "statistics",
+        },
+        signal,
       );
-      const retrievedAt = new Date().toISOString();
-      if (response.rc !== 0)
-        throw new ResearchError(
-          "SOURCE_UNAVAILABLE",
-          "Eastmoney reported a benchmark market-data error.",
-          { cause: response },
-        );
-      if (response.data === null)
-        throw new ResearchError(
-          "DATA_INSUFFICIENT",
-          `No source data for ${asset.assetCode}.`,
-        );
-      const data = sourceObject(response.data, "data");
-      const [market, code] = asset.secid!.split(".");
-      if (data.code !== code || data.market !== Number(market))
-        sourceError(
-          "data",
-          "benchmark identity does not match the requested source code",
-        );
-      if (typeof data.name !== "string" || data.name.trim() === "")
+      if (typeof response.name !== "string" || response.name.trim() === "")
         sourceError("data.name", "expected the source benchmark name");
-      const rows = sourceArray(data.klines, "data.klines").map((line) => {
-        if (typeof line !== "string")
-          sourceError("data.klines", "expected a CSV row");
-        const fields = line.split(",");
-        if (fields.length !== 11)
-          sourceError(
-            "data.klines",
-            "expected the requested benchmark source fields",
-          );
-        const date = sourceDate(fields[0]);
-        const values = Object.fromEntries(
-          (
-            [
-              ["open", 1],
-              ["close", 2],
-              ["high", 3],
-              ["low", 4],
-              ["amplitude", 7],
-              ["changePercent", 8],
-              ["change", 9],
-            ] as const
-          ).map(([key, index]) => [key, collectedNumber(fields[index], key)]),
-        );
+      const rows = response.rows.map((row) => {
+        const {
+          date,
+          open,
+          close,
+          high,
+          low,
+          amplitude,
+          changePercent,
+          change,
+        } = row;
+        const values: CollectionRow["values"] = {
+          open,
+          close,
+          high,
+          low,
+          amplitude,
+          changePercent,
+          change,
+        };
         if (asset.assetType === "index") {
-          values.volume = collectedNumber(fields[5], "volume");
-          values.amount = collectedNumber(fields[6], "amount");
+          values.volume = row.volume;
+          values.amount = row.amount;
           for (const key of ["volume", "amount"])
             if (values[key] !== null && values[key]! < 0)
               sourceError(
@@ -470,9 +444,9 @@ function eastmoneyTask(
         asset,
         window,
         "eastmoney",
-        url.href,
-        retrievedAt,
-        data.name,
+        response.url,
+        response.retrievedAt,
+        response.name,
       );
     },
   };

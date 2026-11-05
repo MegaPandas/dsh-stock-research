@@ -487,6 +487,48 @@ describe("fixed benchmark market collection", () => {
     expect(result.data.columns.amount!.unit).toBe("CNY");
   });
 
+  it("projects native Eastmoney price statistics without adopting stock-only fields", async () => {
+    const { tasks, get } = setup();
+    get.mockResolvedValue(
+      JSON.stringify(
+        eastmoney("1.000001", ["2026-10-26,100,98,103,97,123,456,6,-2,-2,0.5"]),
+      ),
+    );
+    const result = await tasks
+      .find(
+        ({ id, provider }) =>
+          id === "benchmark.shanghai.daily" && provider === "eastmoney",
+      )!
+      .run();
+    expect(result.data.rows[0]!.values).toEqual({
+      open: 100,
+      close: 98,
+      high: 103,
+      low: 97,
+      volume: 123,
+      amount: 456,
+      amplitude: 6,
+      changePercent: -2,
+      change: -2,
+    });
+    expect(result.data.attributes!.sourceName).toBe("源站基准名称");
+  });
+
+  it("rejects incomplete Eastmoney statistics before publishing a benchmark table", async () => {
+    const { tasks, get } = setup();
+    get.mockResolvedValue(
+      JSON.stringify(eastmoney("1.000001", ["2026-10-26,100,98,103,97,123"])),
+    );
+    await expect(
+      tasks
+        .find(
+          ({ id, provider }) =>
+            id === "benchmark.shanghai.daily" && provider === "eastmoney",
+        )!
+        .run(),
+    ).rejects.toMatchObject({ code: "SOURCE_UNAVAILABLE" });
+  });
+
   it("does not reinterpret zero global volume placeholders as an established trading quantity", async () => {
     const { tasks, get } = setup();
     get.mockResolvedValue(
