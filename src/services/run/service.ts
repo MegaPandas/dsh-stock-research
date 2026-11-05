@@ -675,6 +675,21 @@ export class RunService implements RunAccess {
     ]!;
   }
 
+  readCurrentAttemptSessions(
+    runId: string,
+    targets: readonly AttemptTarget[],
+  ): string[] {
+    const current = new Map(
+      this.read(runId).tasks.map((task) => [task.taskId, task.attempts.at(-1)]),
+    );
+    return targets.flatMap(({ taskId, attempt }) => {
+      const latest = current.get(taskId);
+      return latest?.number === attempt && latest.sessionId !== null
+        ? [latest.sessionId]
+        : [];
+    });
+  }
+
   /** Associate an actual host child before its first input can execute. */
   bindTaskSession(operation: TaskOperation & { sessionId: string }): void {
     this.store.commit(operation.runId, (run) => {

@@ -300,7 +300,7 @@ it.each([false, true])(
         value: { stopAttempts: [{ taskId: "digest", attempt: 1 }] },
       });
     expect(
-      h.digests.isExecuting(h.runId, { taskId: "digest", attempt: 1 }),
+      h.digests.isExecuting(h.runId, [{ taskId: "digest", attempt: 1 }]),
     ).toBe(false);
     expect(h.runs.view(h.operation).status).toBe("active");
   },

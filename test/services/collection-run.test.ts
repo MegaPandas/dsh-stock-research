@@ -333,10 +333,12 @@ describe("collection tasks in canonical runs", () => {
     );
     expect(drained).toBe(false);
     expect(
-      h.runner.isExecuting(h.operation.runId, {
-        taskId: "collection.required",
-        attempt: 1,
-      }),
+      h.runner.isExecuting(h.operation.runId, [
+        {
+          taskId: "collection.required",
+          attempt: 1,
+        },
+      ]),
     ).toBe(true);
     const other = await h.runner.collect(
       h.operation,
@@ -351,10 +353,12 @@ describe("collection tasks in canonical runs", () => {
     await stop;
     expect(await work).toBeInstanceOf(ExecutionStopped);
     expect(
-      h.runner.isExecuting(h.operation.runId, {
-        taskId: "collection.required",
-        attempt: 1,
-      }),
+      h.runner.isExecuting(h.operation.runId, [
+        {
+          taskId: "collection.required",
+          attempt: 1,
+        },
+      ]),
     ).toBe(false);
     expect(
       h
@@ -525,10 +529,12 @@ describe("collection tasks in canonical runs", () => {
       outputRefs: [],
     });
     expect(
-      h.runner.isExecuting(h.operation.runId, {
-        taskId: "collection.required",
-        attempt: 1,
-      }),
+      h.runner.isExecuting(h.operation.runId, [
+        {
+          taskId: "collection.required",
+          attempt: 1,
+        },
+      ]),
     ).toBe(false);
   });
 });

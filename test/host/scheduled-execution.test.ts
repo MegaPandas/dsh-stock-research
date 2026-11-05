@@ -409,18 +409,18 @@ it("settles a stopped digest only after its owned execution releases", async () 
   );
   await gate.aborted.promise;
   expect(returned).toBe(false);
-  expect(h.digests.isExecuting(h.runId, { taskId: "digest", attempt: 1 })).toBe(
-    true,
-  );
+  expect(
+    h.digests.isExecuting(h.runId, [{ taskId: "digest", attempt: 1 }]),
+  ).toBe(true);
   gate.released.resolve();
   await Promise.all([work, stopping]);
   expect(
     h.runs.view(h.operation).tasks.find(({ taskId }) => taskId === "digest")!
       .status,
   ).toBe("cancelled");
-  expect(h.digests.isExecuting(h.runId, { taskId: "digest", attempt: 1 })).toBe(
-    false,
-  );
+  expect(
+    h.digests.isExecuting(h.runId, [{ taskId: "digest", attempt: 1 }]),
+  ).toBe(false);
 });
 
 it.each([

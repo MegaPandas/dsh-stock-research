@@ -224,13 +224,17 @@ export class CollectionRunService {
     await this.#stopOwned(owned);
   }
 
-  isExecuting(runId: string, target: AttemptTarget): boolean {
-    return [...this.#pending.values()].some(
-      ({ operation }) =>
+  isExecuting(runId: string, targets: readonly AttemptTarget[]): boolean {
+    for (const { operation } of this.#pending.values())
+      if (
         operation.runId === runId &&
-        operation.taskId === target.taskId &&
-        operation.attempt === target.attempt,
-    );
+        targets.some(
+          ({ taskId, attempt }) =>
+            operation.taskId === taskId && operation.attempt === attempt,
+        )
+      )
+        return true;
+    return false;
   }
 
   async close(): Promise<void> {

@@ -904,6 +904,33 @@ describe("run control transactions", () => {
     expect(service.readArtifact(old.ref).content.body).toBe("a");
   });
 
+  it("reads bound sessions only for selected current attempts, including settled work", () => {
+    const { service, store, op, runId } = setup();
+    const previous = claim(service, runId, "a");
+    service.bindTaskSession({ ...previous, sessionId: "previous-a" });
+    service.failAttempt(
+      previous,
+      { code: "FAILED", message: "Lost host" },
+      "fail-a",
+    );
+    const current = claim(service, runId, "a", "replacement-a");
+    service.bindTaskSession({ ...current, sessionId: "current-a" });
+    service.commitArtifact(current, [content("current")], "submit-a");
+    const unbound = claim(service, runId, "b");
+    const before = store.read(runId);
+
+    expect(
+      service.readCurrentAttemptSessions(runId, [
+        current,
+        previous,
+        unbound,
+        { taskId: "d", attempt: 1 },
+      ]),
+    ).toEqual(["current-a"]);
+    expect(store.read(runId)).toEqual(before);
+    expect(service.view(op).tasks[0]!.status).toBe("succeeded");
+  });
+
   it("recovers only the specified still-running attempt and keeps replacements and successful work intact", () => {
     const { service, store, op, runId, root, path } = setup();
     complete(service, runId, "a");

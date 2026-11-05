@@ -43,7 +43,8 @@ export interface ExecutionOwner {
     /** Present after a successful branch mutation, including settled attempts. */
     affectedTasks?: readonly string[],
   ): Promise<void>;
-  isExecuting(runId: string, target: AttemptTarget): boolean;
+  /** True while any selected attempt remains owned or has a live host session. */
+  isExecuting(runId: string, targets: readonly AttemptTarget[]): boolean;
   close(): Promise<void>;
 }
 
@@ -215,14 +216,13 @@ export class ExecutionControl {
     requestId: string,
   ): RecoverAttemptsResult {
     this.#requireOpen();
-    for (const target of targets)
-      if (
-        this.#owners.some((owner) => owner.isExecuting(operation.runId, target))
-      )
-        throw new ResearchError(
-          "STALE_ATTEMPT",
-          "The host still owns this attempt; it cannot be recovered as interrupted.",
-        );
+    if (
+      this.#owners.some((owner) => owner.isExecuting(operation.runId, targets))
+    )
+      throw new ResearchError(
+        "STALE_ATTEMPT",
+        "The host still owns this attempt; it cannot be recovered as interrupted.",
+      );
     return this.runs.recoverInterrupted(
       operation,
       targets,

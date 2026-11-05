@@ -56,6 +56,11 @@ export interface RunReader {
   readAttempt(
     operation: Pick<TaskOperation, "runId" | "taskId" | "attempt">,
   ): TaskAttempt;
+  /** Bound sessions of selected current attempts, including settled attempts. */
+  readCurrentAttemptSessions(
+    runId: string,
+    targets: readonly AttemptTarget[],
+  ): string[];
   readArtifact(ref: ArtifactRef): ArtifactVersion;
   readEvidence<T>(
     ref: Pick<SourceRef, "runId" | "evidenceId">,

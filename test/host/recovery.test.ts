@@ -139,6 +139,68 @@ describe("confirmed interruption recovery at the host boundary", () => {
     expect(h.ctx.agents.list()).toEqual([h.parent.agent]);
   });
 
+  it("rejects a whole recovery batch while its last target has a live session and replays after release", async () => {
+    const h = await host([{ kind: "save" }]);
+    const successful = await h.dispatch("analysis", "analysis");
+    const independent = h.runs.readAttempt(successful);
+    const lost = h.runs.claim(h.operation, "parallel", "lost-parallel");
+    const residentClaim = h.runs.claim(
+      h.operation,
+      "dependent",
+      "lost-dependent",
+    );
+    const resident = await h.ctx.agents.create({
+      sessionId: SessionId("resident-batch-dependent"),
+      parentAgent: h.parent.agent,
+      agentOptions: { provider: "fixture", model: "dispatch-fixture" },
+      meta: { cwd: h.root.path },
+    });
+    h.runs.bindTaskSession({
+      ...residentClaim,
+      identity: h.operation.identity,
+      sessionId: resident.agent.id,
+    });
+    const targets = [lost, residentClaim].map(({ taskId, attempt }) => ({
+      taskId,
+      attempt,
+    }));
+    const attempts = () =>
+      targets.map((target) =>
+        h.runs.readAttempt({ runId: h.runId, ...target }),
+      );
+    const before = attempts();
+    const modelCalls = h.adapter.requests.length;
+
+    expect(() =>
+      h.control.recoverInterrupted(h.operation, targets, "recover-batch"),
+    ).toThrowError(expect.objectContaining({ code: "STALE_ATTEMPT" }));
+    expect(attempts()).toEqual(before);
+    expect(h.runs.readAttempt(successful)).toEqual(independent);
+
+    await resident.dispose();
+    const result = { runId: h.runId, failedAttempts: targets };
+    expect(
+      h.control.recoverInterrupted(h.operation, targets, "recover-batch"),
+    ).toEqual(result);
+    const recovered = attempts();
+    expect(recovered).toEqual([
+      expect.objectContaining({
+        status: "failed",
+        failure: expect.objectContaining({ code: "HOST_INTERRUPTED" }),
+      }),
+      expect.objectContaining({
+        status: "failed",
+        failure: expect.objectContaining({ code: "HOST_INTERRUPTED" }),
+      }),
+    ]);
+    expect(
+      h.control.recoverInterrupted(h.operation, targets, "recover-batch"),
+    ).toEqual(result);
+    expect(attempts()).toEqual(recovered);
+    expect(h.runs.readAttempt(successful)).toEqual(independent);
+    expect(h.adapter.requests).toHaveLength(modelCalls);
+  });
+
   it("uses actual session liveness and recovers only the explicitly lost attempt without restarting other work", async () => {
     const gate = modelGate();
     const h = await host([{ kind: "save" }, { kind: "wait", gate }]);

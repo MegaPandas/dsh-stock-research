@@ -120,6 +120,7 @@ type DispatchRuns = Pick<
   | "readDefinition"
   | "view"
   | "readAttempt"
+  | "readCurrentAttemptSessions"
   | "hasClaimReceipt"
   | "hasStageDispatchReceipt"
   | "recordStageDispatch"
@@ -444,20 +445,14 @@ export class DispatchBridge implements ExecutionOwner {
     return result;
   }
 
-  isExecuting(runId: string, target: AttemptTarget): boolean {
-    if (this.#active.has(attemptKey(runId, target))) return true;
-    const task = this.runs
-      .view({ runId })
-      .tasks.find(
-        (task) =>
-          task.taskId === target.taskId && task.attempt === target.attempt,
+  isExecuting(runId: string, targets: readonly AttemptTarget[]): boolean {
+    if (targets.some((target) => this.#active.has(attemptKey(runId, target))))
+      return true;
+    return this.runs
+      .readCurrentAttemptSessions(runId, targets)
+      .some(
+        (sessionId) => this.ctx.agents.get(SessionId(sessionId)) !== undefined,
       );
-    if (task === undefined) return false;
-    const { sessionId } = this.runs.readAttempt({ runId, ...target });
-    return (
-      sessionId !== null &&
-      this.ctx.agents.get(SessionId(sessionId)) !== undefined
-    );
   }
 
   async close(): Promise<void> {
