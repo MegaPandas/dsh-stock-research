@@ -5,6 +5,7 @@ import type {
   CollectionNode,
 } from "../../contracts/collection.js";
 import type { TaskDefinition } from "../../contracts/workflow.js";
+import { executionStopPredicate } from "../execution-control.js";
 import { ExecutionStopped, ResearchError } from "../../contracts/errors.js";
 import type { RunCommands, RunReader } from "../../contracts/run-access.js";
 import type {
@@ -211,17 +212,14 @@ export class CollectionRunService {
     targets: readonly AttemptTarget[],
     cancelled = false,
   ): Promise<void> {
-    const owned = [...this.#pending.values()].filter(
-      ({ operation }) =>
-        operation.runId === runId &&
-        (cancelled ||
-          targets.some(
-            ({ taskId, attempt }) =>
-              taskId === operation.taskId && attempt === operation.attempt,
-          ) ||
-          ["cancelled", "invalidated"].includes(
-            this.runs.readAttempt(operation).status,
-          )),
+    const shouldStop = executionStopPredicate(
+      this.runs,
+      runId,
+      targets,
+      cancelled,
+    );
+    const owned = [...this.#pending.values()].filter(({ operation }) =>
+      shouldStop(operation),
     );
     await this.#stopOwned(owned);
   }

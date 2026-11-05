@@ -33,6 +33,7 @@ import type {
 import type { RunAccess } from "../../contracts/run-access.js";
 import type { DigestService } from "../../services/digest/index.js";
 import type { CollectionRunService } from "../../services/collection-run/index.js";
+import { executionStopPredicate } from "../../services/execution-control.js";
 import {
   dispatchClaimRequestId,
   RunDispatchPlanner,
@@ -845,15 +846,8 @@ export class DispatchBridge {
     cancelled = false,
   ): Promise<void> {
     if (cancelled) this.releaseRun(runId);
-    const keys = new Set(targets.map((target) => attemptKey(runId, target)));
     const owned = [...this.#active.values()].filter(
-      (owner) =>
-        owner.runId === runId &&
-        (cancelled ||
-          keys.has(attemptKey(runId, owner)) ||
-          ["invalidated", "cancelled"].includes(
-            this.runs.readAttempt(owner).status,
-          )),
+      executionStopPredicate(this.runs, runId, targets, cancelled),
     );
     await finishStops([
       this.#stop(owned),

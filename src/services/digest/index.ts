@@ -19,6 +19,7 @@ import { digestNumbers } from "./inputs.js";
 import { inheritRisks } from "../../artifacts/risks.js";
 import { summarizeArtifactGaps } from "../../artifacts/gaps.js";
 import type { RunCommands, RunReader } from "../../contracts/run-access.js";
+import { executionStopPredicate } from "../execution-control.js";
 
 interface PendingDigest {
   operation: TaskOperation;
@@ -139,18 +140,14 @@ export class DigestService {
     targets: readonly AttemptTarget[],
     cancelled = false,
   ): Promise<void> {
-    const owned = [...this.pending.values()].filter(
-      ({ operation }) =>
-        operation.runId === runId &&
-        (cancelled ||
-          targets.some(
-            (target) =>
-              target.taskId === operation.taskId &&
-              target.attempt === operation.attempt,
-          ) ||
-          ["invalidated", "cancelled"].includes(
-            this.runs.readAttempt(operation).status,
-          )),
+    const shouldStop = executionStopPredicate(
+      this.runs,
+      runId,
+      targets,
+      cancelled,
+    );
+    const owned = [...this.pending.values()].filter(({ operation }) =>
+      shouldStop(operation),
     );
     await this.stopOwned(owned);
   }
