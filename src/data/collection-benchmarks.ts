@@ -20,13 +20,7 @@ import {
   tencentKlines,
   tencentPeriodCount,
 } from "./tencent-kline.js";
-import {
-  parseSourceJson,
-  sourceArray,
-  sourceDate,
-  sourceError,
-  sourceObject,
-} from "./source.js";
+import { sourceArray, sourceDate, sourceError } from "./source.js";
 
 const DAY_MS = 86_400_000;
 const WINDOWS = [
