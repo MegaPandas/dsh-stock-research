@@ -267,14 +267,14 @@ describe("deterministic collection replay identity", () => {
       h.runs.readEvidence(replayedBusiness.sourceRef).replayedFrom,
     ).toEqual(originalBusiness.sourceRef);
 
-    const count = h.runs.numberContext(replayRun).evidence.length;
+    const count = h.runs.referenceContext(replayRun).evidence.length;
     const repeated = registerCollectionSources(
       h.runs,
       replayBusiness,
       readCollection(h.runs, replayBusiness.runId),
     )[0]!;
     expect(repeated.sourceRef).toEqual(replayedBusiness.sourceRef);
-    expect(h.runs.numberContext(replayRun).evidence).toHaveLength(count);
+    expect(h.runs.referenceContext(replayRun).evidence).toHaveLength(count);
   });
 
   it("fails explicitly when the original task never registered its collection input", () => {
@@ -294,6 +294,6 @@ describe("deterministic collection replay identity", () => {
         message: expect.stringContaining("financial.indicators"),
       }),
     );
-    expect(h.runs.numberContext(replayRun).evidence).toHaveLength(0);
+    expect(h.runs.referenceContext(replayRun).evidence).toHaveLength(0);
   });
 });

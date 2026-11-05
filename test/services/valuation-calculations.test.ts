@@ -233,7 +233,8 @@ it("shares calculation citation reads across one submission and observes later i
     },
   };
   const service = new ArtifactService(f.runs, new NumberService(f.runs));
-  const before = f.runs.numberContext(f.operation.runId);
+  const before = f.runs.referenceContext(f.operation.runId);
+  const beforeAttempt = f.runs.readAttempt(f.operation);
   const read = vi.spyOn(fs, "readFileSync");
   try {
     expect(
@@ -250,7 +251,11 @@ it("shares calculation citation reads across one submission and observes later i
   } finally {
     read.mockRestore();
   }
-  expect(f.runs.numberContext(f.operation.runId)).toEqual(before);
+  expect(f.runs.referenceContext(f.operation.runId)).toEqual({
+    ...before,
+    attempt: expect.any(Function),
+  });
+  expect(f.runs.readAttempt(f.operation)).toEqual(beforeAttempt);
   f.runs.redo(
     { runId: f.operation.runId, identity: "coordinator" },
     f.operation.taskId,
@@ -1541,10 +1546,7 @@ it.each(["calculation", "report"] as const)(
       "A",
       "redo-a",
     );
-    const bState = f.runs
-      .numberContext(f.operation.runId)
-      .tasks.find(({ taskId }) => taskId === "B")!;
-    expect(bState.attempts.at(-1)!.status).toBe("invalidated");
+    expect(f.runs.readAttempt(bOperation).status).toBe("invalidated");
     expect(() =>
       readValuationCalculation(f.runs, f.operation.runId, bCalculationId),
     ).toThrow(/superseded|unsuccessful/);

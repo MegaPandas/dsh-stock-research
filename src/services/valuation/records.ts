@@ -7,7 +7,7 @@ import type { RunInputCatalog } from "../../contracts/runs.js";
 
 type CalculationReader = Pick<
   RunReader,
-  "numberContext" | "inputCatalog" | "readInput"
+  "referenceContext" | "inputCatalog" | "readInput"
 >;
 
 function invalid(message: string): never {
@@ -44,13 +44,10 @@ function readMethods(
 }
 
 function calculationIndex(
-  runs: Pick<RunReader, "numberContext" | "inputCatalog">,
+  runs: Pick<RunReader, "referenceContext" | "inputCatalog">,
   runId: string,
 ) {
-  const { tasks, scope } = runs.numberContext(runId);
-  const attempts = new Map(
-    tasks.map((task) => [task.taskId, task.attempts.at(-1)!]),
-  );
+  const context = runs.referenceContext(runId);
   const catalog = runs.inputCatalog(runId);
   const entries = new Map(
     catalog.inputs
@@ -62,15 +59,15 @@ function calculationIndex(
     const known = validity.get(id);
     if (known !== undefined) return known;
     const calculation = entries.get(id)!.calculation!;
-    const latest = attempts.get(calculation.taskId)!;
+    const attempt = context.attempt(calculation.taskId, calculation.attempt);
     const valid =
-      latest.number === calculation.attempt &&
-      !["invalidated", "failed", "cancelled"].includes(latest.status) &&
+      attempt.current &&
+      !attempt.failed &&
       calculation.dependencies.every(current);
     validity.set(id, valid);
     return valid;
   }
-  return { scope, entries, current, catalog };
+  return { scope: context.scope, entries, current, catalog };
 }
 
 /** The reader belongs to one synchronous operation; later calls observe redo/cancellation. */
@@ -113,7 +110,7 @@ export function createValuationReader(runs: CalculationReader, runId: string) {
 export type ValuationReader = ReturnType<typeof createValuationReader>;
 
 export function valuationCalculationCatalog(
-  runs: Pick<RunReader, "numberContext" | "inputCatalog" | "readInputs">,
+  runs: Pick<RunReader, "referenceContext" | "inputCatalog" | "readInputs">,
   runId: string,
 ) {
   const { entries, current } = calculationIndex(runs, runId);

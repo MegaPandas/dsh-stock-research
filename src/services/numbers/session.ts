@@ -57,7 +57,6 @@ interface ResolvedNumber {
 
 export type NumberReads = Pick<
   RunReader,
-  | "numberContext"
   | "referenceContext"
   | "readArtifact"
   | "readEvidence"

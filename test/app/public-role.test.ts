@@ -228,7 +228,7 @@ describe("public research analyst", () => {
     expect(artifact.claims).toEqual([]);
     expect(artifact.payload).toMatchObject({ schemaVersion: 3 });
     expect(artifact.body).toContain("公开检索截至：");
-    const evidence = h.runtime.runs.numberContext(runId).evidence;
+    const evidence = h.runtime.runs.referenceContext(runId).evidence;
     expect(evidence).toHaveLength(1);
     const record = h.runtime.runs.readEvidence({
       runId,

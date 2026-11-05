@@ -25,7 +25,7 @@ export interface ValuationOperations {
 export function createValuationOperations(
   runs: Pick<
     RunReader,
-    "numberContext" | "inputCatalog" | "readInput" | "view"
+    "referenceContext" | "inputCatalog" | "readInput" | "view"
   > &
     Pick<
       RunCommands,

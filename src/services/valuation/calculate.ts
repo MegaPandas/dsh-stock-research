@@ -18,7 +18,7 @@ import { createValuationReader, savedValuationMethods } from "./records.js";
 
 type CalculationReader = Pick<
   RunReader,
-  "numberContext" | "inputCatalog" | "readInput"
+  "referenceContext" | "inputCatalog" | "readInput"
 >;
 
 function invalid(message: string): never {

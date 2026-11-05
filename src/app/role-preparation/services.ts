@@ -14,7 +14,7 @@ export interface RoleServices {
     | "readInputs"
     | "readArtifact"
     | "readEvidence"
-    | "numberContext"
+    | "referenceContext"
     | "view"
     | "replaySnapshot"
   > &

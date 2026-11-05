@@ -10,7 +10,6 @@ import type {
   SourceRef,
 } from "../contracts/data.js";
 import type { EvidenceData } from "../contracts/query.js";
-import type { NumberContext } from "../contracts/numbers.js";
 import type { RegisteredEvidenceRecord } from "../contracts/task-data.js";
 import { artifactReferences } from "../artifacts/references.js";
 import { isStageReport } from "../artifacts/analysis-report.js";
@@ -18,13 +17,16 @@ import { aggregateArtifactGaps } from "../artifacts/gaps.js";
 import { numberField, referenceField } from "../evidence/fields.js";
 import { artifactKey } from "../contracts/artifact-identity.js";
 import { verifyEvidence } from "../evidence/checks.js";
-import type { RunReader } from "../contracts/run-access.js";
+import type {
+  RunReader,
+  RunReferenceContext,
+} from "../contracts/run-access.js";
 
 export interface ArtifactNumber {
   artifact: ArtifactRef;
   claim: NumericClaim;
 }
-type RunInputMetadata = Pick<NumberContext, "scope" | "evidence">;
+type RunInputMetadata = Pick<RunReferenceContext, "scope" | "evidence">;
 function sourceKey(ref: SourceRef): string {
   return JSON.stringify([ref.runId, ref.evidenceId, ref.selector]);
 }
@@ -47,7 +49,7 @@ export class ArtifactInputs {
   constructor(
     private readonly runs: Pick<
       RunReader,
-      "readArtifact" | "readEvidence" | "readInputs" | "numberContext"
+      "readArtifact" | "readEvidence" | "readInputs" | "referenceContext"
     >,
     pending: readonly ResearchArtifactVersion[] = [],
   ) {
@@ -256,7 +258,7 @@ export class ArtifactInputs {
   private metadataFor(runId: string): RunInputMetadata {
     let metadata = this.metadata.get(runId);
     if (metadata === undefined) {
-      const { scope, evidence } = this.runs.numberContext(runId);
+      const { scope, evidence } = this.runs.referenceContext(runId);
       metadata = { scope, evidence };
       this.metadata.set(runId, metadata);
     }

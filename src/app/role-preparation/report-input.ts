@@ -14,7 +14,7 @@ import {
 
 export function roleReportInput(
   kind: AgentReportKind,
-  runs: Pick<RunReader, "numberContext" | "inputCatalog" | "readInput">,
+  runs: Pick<RunReader, "referenceContext" | "inputCatalog" | "readInput">,
   runId: string,
   valuationEnabled: boolean,
 ): ReportDraftInput {

@@ -574,7 +574,7 @@ describe("persisted research role preparation", () => {
         }),
       );
       const gold = h.runtime.runs
-        .numberContext(runId)
+        .referenceContext(runId)
         .evidence.find(
           (entry) =>
             entry.taskId === taskId &&
@@ -713,7 +713,7 @@ describe("persisted research role preparation", () => {
       "sourceRef",
     ])
       expect(source).not.toHaveProperty(field);
-    const registered = h.runtime.runs.numberContext(runId).evidence[0]!;
+    const registered = h.runtime.runs.referenceContext(runId).evidence[0]!;
     expect(
       h.runtime.runs.readEvidence({ runId, evidenceId: registered.evidenceId })
         .envelope.data,
@@ -748,7 +748,7 @@ describe("persisted research role preparation", () => {
     ).rejects.toMatchObject({ code: "DATA_INSUFFICIENT" });
     expect(JSON.stringify(prepared)).not.toContain('"rows":');
     expect(prompt(prepareResearchRole(h.runtime, context))).toEqual(prepared);
-    expect(h.runtime.runs.numberContext(runId).evidence).toHaveLength(1);
+    expect(h.runtime.runs.referenceContext(runId).evidence).toHaveLength(1);
   });
   it("prepares the saved policy, instructions and exact upstream artifact contents", async () => {
     const h = await host();
@@ -1079,7 +1079,7 @@ describe("persisted research role preparation", () => {
       "financial.indicators",
       "macro.dgs10",
     ]);
-    expect(h.runtime.runs.numberContext(runId).evidence).toHaveLength(1);
+    expect(h.runtime.runs.referenceContext(runId).evidence).toHaveLength(1);
     await parent.dispose();
   });
 

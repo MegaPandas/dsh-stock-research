@@ -19,7 +19,7 @@ export class DecisionService {
   constructor(
     private readonly runs: Pick<
       RunReader,
-      "readArtifact" | "readEvidence" | "readInputs" | "numberContext"
+      "readArtifact" | "readEvidence" | "readInputs" | "referenceContext"
     > &
       Pick<
         RunCommands,

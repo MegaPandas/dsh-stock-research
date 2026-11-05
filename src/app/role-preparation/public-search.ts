@@ -65,12 +65,12 @@ export function preparePublicSearch(
 }
 
 export function latestPublicSearchTime(
-  runs: Pick<RoleServices["runs"], "numberContext" | "readEvidence">,
+  runs: Pick<RoleServices["runs"], "referenceContext" | "readEvidence">,
   claim: Pick<RoleDispatchContext["claim"], "runId" | "taskId" | "attempt">,
   previous?: string,
 ): string | undefined {
   const times = runs
-    .numberContext(claim.runId)
+    .referenceContext(claim.runId)
     .evidence.filter(
       ({ taskId, attempt }) =>
         taskId === claim.taskId && attempt === claim.attempt,

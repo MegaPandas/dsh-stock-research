@@ -96,7 +96,7 @@ export function createValuationCalculationReader(
 export function createValuationTools(
   runs: Pick<
     RunReader,
-    "numberContext" | "inputCatalog" | "readInput" | "view"
+    "referenceContext" | "inputCatalog" | "readInput" | "view"
   > &
     Pick<
       RunCommands,

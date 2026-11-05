@@ -155,7 +155,7 @@ function businessDecision(
     RunReader,
     | "readArtifact"
     | "readEvidence"
-    | "numberContext"
+    | "referenceContext"
     | "inputCatalog"
     | "readInputs"
   >,

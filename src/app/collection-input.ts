@@ -108,7 +108,7 @@ export function registerCollectionSources(
     | "readInput"
     | "view"
     | "replaySnapshot"
-    | "numberContext"
+    | "referenceContext"
     | "readEvidence"
   > &
     Pick<RunCommands, "evidenceForCall" | "recordEvidence" | "replayEvidence">,
@@ -123,7 +123,7 @@ export function registerCollectionSources(
     (task) => task.taskId === operation.taskId,
   );
   const originalEvidence =
-    replay === null ? [] : runs.numberContext(replay.sourceRunId).evidence;
+    replay === null ? [] : runs.referenceContext(replay.sourceRunId).evidence;
   const packets: {
     id: string;
     envelope: DataEnvelope<EvidenceData>;

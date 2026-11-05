@@ -178,7 +178,7 @@ describe("stock-review through real commands, storage and AgentLoop", () => {
     expect(memories[0]!.content.note).not.toContain(report.summary);
     expect(memories[0]!.content.evidence).toEqual(
       h.runtime.runs
-        .numberContext(h.runId)
+        .referenceContext(h.runId)
         .artifacts.filter(
           ({ kind }) => kind === "decision" || kind === "report",
         )
@@ -265,7 +265,7 @@ describe("stock-review through real commands, storage and AgentLoop", () => {
         yield* toolCall("stock_submit", report);
       });
       const original = h.runtime.runs
-        .numberContext(h.runId)
+        .referenceContext(h.runId)
         .artifacts.find(({ kind }) => kind === "decision_draft")!;
       const draft = structuredClone(
         h.runtime.runs.readArtifact(original.ref).content,

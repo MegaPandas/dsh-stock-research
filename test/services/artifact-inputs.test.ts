@@ -48,7 +48,7 @@ function reader(versions: ResearchArtifactVersion[]) {
             version.ref.revision === ref.revision,
         ),
       ) as T[],
-    numberContext: vi.fn(),
+    referenceContext: vi.fn(),
   };
 }
 

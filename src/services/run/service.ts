@@ -19,7 +19,6 @@ import type {
   SourceRef,
 } from "../../contracts/data.js";
 import { ResearchError } from "../../contracts/errors.js";
-import type { NumberContext } from "../../contracts/numbers.js";
 import type {
   ReplayEvidenceRequest,
   ReplayEvidenceSource,
@@ -1178,17 +1177,6 @@ export class RunService implements RunAccess {
         ? null
         : contents.readContent<ReplaySnapshot>(lineage.snapshotRef),
     );
-  }
-
-  numberContext(runId: string): NumberContext {
-    const run = this.read(runId);
-    return {
-      runId,
-      scope: run.scope,
-      tasks: run.tasks,
-      evidence: run.evidence,
-      artifacts: run.artifacts,
-    };
   }
 
   referenceContext(runId: string): RunReferenceContext {

@@ -4,7 +4,6 @@ import type {
   DecisionDraftValidation,
 } from "./artifacts.js";
 import type { ArtifactRef, ResearchScope, SourceRef } from "./data.js";
-import type { NumberContext } from "./numbers.js";
 import type {
   ReplayEvidenceSource,
   ReplayRunInput,
@@ -88,7 +87,6 @@ export interface RunReader {
   inputCatalog(runId: string): RunInputCatalog;
   readDefinition(runId: string): OpenRunInput["definition"];
   replaySnapshot(runId: string): ReplaySnapshot | null;
-  numberContext(runId: string): NumberContext;
   referenceContext(runId: string): RunReferenceContext;
 }
 

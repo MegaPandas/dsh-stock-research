@@ -115,7 +115,7 @@ it.each([1, 3])(
         artifacts.submitArtifact(task, [content], "submit-risk"),
       ).toThrowError(expect.objectContaining({ code: "INVALID_INPUT" }));
       expect(runs.view(operation)).toEqual(before);
-      expect(runs.numberContext(runId).artifacts).toEqual([]);
+      expect(runs.referenceContext(runId).artifacts).toEqual([]);
 
       content.payload.stageHandoff!.risks = [
         "Liquidity summary",

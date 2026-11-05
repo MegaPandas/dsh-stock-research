@@ -53,7 +53,6 @@ export class ArtifactService {
     private readonly runs: Pick<
       RunReader,
       | "readDefinition"
-      | "numberContext"
       | "referenceContext"
       | "readEvidence"
       | "readArtifact"

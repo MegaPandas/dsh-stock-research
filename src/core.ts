@@ -290,7 +290,6 @@ export type {
   ClaimCheck,
   NumberCheck,
   NumberChecker,
-  NumberContext,
   NumberIssue,
   NumberIssueCode,
   NumberTarget,

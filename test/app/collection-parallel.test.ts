@@ -380,7 +380,7 @@ describe("application collection branches", () => {
     const before = f.h.runtime.runs.view({ runId: f.model.state.runId! });
     const evidenceTimes = (runId: string) =>
       f.h.runtime.runs
-        .numberContext(runId)
+        .referenceContext(runId)
         .evidence.map((entry) => ({
           taskId: entry.taskId,
           callId: entry.callId,
@@ -449,7 +449,7 @@ describe("application collection branches", () => {
     expect(income).toBeDefined();
     expect(income!.envelope.data.rows.length).toBeGreaterThan(0);
     const evidenceRecords = f.h.runtime.runs
-      .numberContext(runId!)
+      .referenceContext(runId!)
       .evidence.map(({ evidenceId }) =>
         f.h.runtime.runs.readEvidence<CollectedTableData>({
           runId: runId!,

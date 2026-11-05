@@ -1,6 +1,6 @@
 import type { ArtifactInput, NumericClaim } from "./artifacts.js";
 import type { ArtifactRef, DataGap, ResearchScope, SourceRef } from "./data.js";
-import type { ResearchRun, RunOperation } from "./runs.js";
+import type { RunOperation } from "./runs.js";
 import type { ValuationCalculation } from "./valuation.js";
 
 export interface NumberChecker {
@@ -51,7 +51,3 @@ export interface NumberCheck {
   passed: boolean;
   claims: ClaimCheck[];
 }
-export type NumberContext = Pick<
-  ResearchRun,
-  "runId" | "scope" | "tasks" | "evidence" | "artifacts"
->;

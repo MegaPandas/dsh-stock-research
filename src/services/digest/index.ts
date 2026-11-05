@@ -40,7 +40,7 @@ export class DigestService {
       | "readInputs"
       | "readArtifact"
       | "readEvidence"
-      | "numberContext"
+      | "referenceContext"
     > &
       Pick<
         RunCommands,
