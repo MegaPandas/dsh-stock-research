@@ -13,6 +13,7 @@ import {
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 import { afterEach, expect, it } from "vitest";
 import { setupResearchContext } from "../../src/host/research-context.js";
+import { createReportDraft } from "../../src/host/report-draft.js";
 import {
   objectSchema,
   opaqueObjectSchema,
@@ -71,6 +72,86 @@ async function run(agent: Agent, text = "Continue.") {
 function toolText(request: GenerateOptions): string {
   return JSON.stringify(request.messages.filter(({ role }) => role === "tool"));
 }
+
+it("retires covered draft selections while preserving unique sections, full reads and errors", async () => {
+  const selections = [
+    ["summary", "questions"],
+    ["summary"],
+    ["constraints"],
+    ["questions"],
+    [],
+    ["unknown"],
+    null,
+    ["constraints"],
+    null,
+  ];
+  let step = 0;
+  const h = await host(async function* () {
+    const index = step++;
+    if (index < selections.length)
+      yield* toolCall(
+        "stock_read_report_draft",
+        { sections: selections[index] },
+        `sections-${index}`,
+      );
+    else yield* textResponse("Done.");
+  });
+  const draft = createReportDraft("plan", () => "saved", {
+    seed: {
+      summary: "summary-marker",
+      content: {
+        questions: [
+          {
+            question: "question-marker",
+            whyItMatters: "impact",
+            nextStep: "verify",
+          },
+        ],
+        constraints: ["constraint-marker"],
+      },
+    },
+  });
+  const handle = await h.ctx.agents.create({
+    ...h.agentOptions("draft-selections"),
+    setup: setup(h, draft.tools),
+  });
+  await run(handle.agent);
+  expect(h.errors).toEqual([]);
+  const result = (request: number, call: number) =>
+    JSON.stringify(
+      h.adapter.requests[request]!.messages.find(
+        (message) =>
+          message.role === "tool" && message.toolCallId === `sections-${call}`,
+      ),
+    );
+  expect(result(3, 0)).toContain("question-marker");
+  expect(result(4, 0)).toContain("superseded");
+  expect(result(4, 1)).toContain("summary-marker");
+  expect(result(4, 2)).toContain("constraint-marker");
+  expect(result(4, 3)).toContain("question-marker");
+  // Status-only and failed reads do not cover existing report sections.
+  expect(result(6, 1)).toContain("summary-marker");
+  expect(result(6, 3)).toContain("question-marker");
+  for (const call of [1, 2, 3, 4])
+    expect(result(7, call)).toContain("superseded");
+  expect(result(7, 5)).toContain("unknown");
+  expect(result(8, 6)).toContain("question-marker");
+  for (const call of [6, 7]) expect(result(9, call)).toContain("superseded");
+  for (const marker of [
+    "summary-marker",
+    "question-marker",
+    "constraint-marker",
+  ])
+    expect(result(9, 8)).toContain(marker);
+  const log = await h.ctx.sessionQuery.readSession(handle.agent.id);
+  expect(
+    log.events.filter(
+      (event) => event.type === "tool/result" && event.surfaceOp === "append",
+    ),
+  ).toHaveLength(selections.length);
+  expect(JSON.stringify(log.events)).toContain("question-marker");
+  await handle.dispose();
+});
 
 it("keeps the latest identical read, independent reads and failures while retaining the original log", async () => {
   const actions = [
@@ -279,41 +360,117 @@ it("retires stale seeded draft reads on cold resume without rewriting persisted 
   await second.dispose();
 });
 
-it("does not retire fork-inherited reads or modify the parent session", async () => {
-  const steps = new Map<string, number>();
-  const h = await host(async function* (request) {
-    const id = String(request.sessionId);
-    const step = (steps.get(id) ?? 0) + 1;
-    steps.set(id, step);
-    if (step <= 2)
-      yield* toolCall("stock_read_run", { runId: "shared" }, `${id}-${step}`);
+it("reconstructs draft coverage after cold resume", async () => {
+  let round = 1;
+  let step = 0;
+  const h = await host(async function* () {
+    if (step++ === 0)
+      yield* toolCall(
+        "stock_read_report_draft",
+        {
+          sections: round === 1 ? ["summary"] : ["summary", "questions"],
+        },
+        `resume-${round}`,
+      );
     else yield* textResponse("Done.");
   });
-  let count = 0;
-  const read = readTool(async () => ({ value: `snapshot-${++count}` }));
-  const parent = await h.ctx.agents.create({
-    ...h.agentOptions("context-parent"),
-    setup: setup(h, [read], false),
+  const prepare = setup(h, [
+    {
+      name: "stock_read_report_draft",
+      description: "Read selected draft sections.",
+      parameters: objectSchema({ sections: sectionSelectionSchema }),
+      output: resultOutput(opaqueObjectSchema),
+      execute: async () => ({ value: `draft-round-${round}` }),
+    },
+  ]);
+  const id = SessionId("resume-draft-selections");
+  const first = await h.ctx.agents.create({
+    ...h.agentOptions(id),
+    setup: prepare,
   });
-  await run(parent.agent);
-  const original = await h.ctx.sessionQuery.readSession(parent.agent.id);
-  const boundary = original.events.at(-1)!.seq;
-  const child = await h.ctx.agents.create({
-    ...h.agentOptions("context-fork"),
-    seed: buildForkSeed(original.events, boundary),
-    inheritedEventCount: SessionLogOffset(boundary + 1),
-    meta: { cwd: h.directory, parentSession: parent.agent.id, isSeeded: true },
-    setup: setup(h, [read]),
+  await run(first.agent);
+  await first.dispose();
+  round = 2;
+  step = 0;
+  const second = await h.ctx.agents.resume({
+    resumeSessionId: id,
+    agentOptions: h.agentOptions(id).agentOptions,
+    setup: prepare,
   });
-  await run(child.agent);
+  await run(second.agent);
   expect(h.errors).toEqual([]);
-  const last = toolText(h.adapter.requests.at(-1)!);
-  for (const text of ["snapshot-1", "snapshot-2", "snapshot-4"])
-    expect(last).toContain(text);
-  expect(last).not.toContain("snapshot-3");
+  expect(toolText(h.adapter.requests.at(-1)!)).not.toContain("draft-round-1");
+  expect(toolText(h.adapter.requests.at(-1)!)).toContain("draft-round-2");
+  const log = await h.ctx.sessionQuery.readSession(id);
+  expect(JSON.stringify(log.events)).toContain("draft-round-1");
   expect(
-    (await h.ctx.sessionQuery.readSession(parent.agent.id)).events,
-  ).toEqual(original.events);
-  await child.dispose();
-  await parent.dispose();
+    log.events.filter(
+      (event) => event.type === "tool/result" && event.surfaceOp !== "append",
+    ),
+  ).toHaveLength(1);
+  await second.dispose();
 });
+
+it.each(["stock_read_run", "stock_read_report_draft"])(
+  "does not retire fork-inherited %s reads or modify the parent session",
+  async (name) => {
+    const steps = new Map<string, number>();
+    const h = await host(async function* (request) {
+      const id = String(request.sessionId);
+      const step = (steps.get(id) ?? 0) + 1;
+      steps.set(id, step);
+      if (step <= 2)
+        yield* toolCall(
+          name,
+          name === "stock_read_run"
+            ? { runId: "shared" }
+            : {
+                sections:
+                  step === 1
+                    ? ["summary", "questions"]
+                    : ["questions", "summary"],
+              },
+          `${id}-${step}`,
+        );
+      else yield* textResponse("Done.");
+    });
+    let count = 0;
+    const read = {
+      ...readTool(async () => ({ value: `snapshot-${++count}` })),
+      name,
+      parameters:
+        name === "stock_read_run"
+          ? objectSchema({ runId: stringSchema })
+          : objectSchema({ sections: sectionSelectionSchema }),
+    };
+    const parent = await h.ctx.agents.create({
+      ...h.agentOptions("context-parent"),
+      setup: setup(h, [read], false),
+    });
+    await run(parent.agent);
+    const original = await h.ctx.sessionQuery.readSession(parent.agent.id);
+    const boundary = original.events.at(-1)!.seq;
+    const child = await h.ctx.agents.create({
+      ...h.agentOptions("context-fork"),
+      seed: buildForkSeed(original.events, boundary),
+      inheritedEventCount: SessionLogOffset(boundary + 1),
+      meta: {
+        cwd: h.directory,
+        parentSession: parent.agent.id,
+        isSeeded: true,
+      },
+      setup: setup(h, [read]),
+    });
+    await run(child.agent);
+    expect(h.errors).toEqual([]);
+    const last = toolText(h.adapter.requests.at(-1)!);
+    for (const text of ["snapshot-1", "snapshot-2", "snapshot-4"])
+      expect(last).toContain(text);
+    expect(last).not.toContain("snapshot-3");
+    expect(
+      (await h.ctx.sessionQuery.readSession(parent.agent.id)).events,
+    ).toEqual(original.events);
+    await child.dispose();
+    await parent.dispose();
+  },
+);

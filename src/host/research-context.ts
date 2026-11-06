@@ -40,6 +40,12 @@ export function setupResearchContext(
         event: SessionEvent<"tool/result">;
       }
     >();
+    // Keep a read until later successful reads cover every selected section.
+    // A full read stays until another full read: its section set is not known here.
+    const draftReads = new Map<
+      SessionEvent<"tool/result">,
+      Set<string> | null
+    >();
     const retire = (event: SessionEvent<"tool/result">, name: string) => {
       if (!agent.session.surface.nodes.includes(event.seq)) return;
       agent.session.append(
@@ -51,7 +57,7 @@ export function setupResearchContext(
             content: [
               {
                 type: "text",
-                text: `${name}: this mutable snapshot is superseded. Use the latest result or read the current state again.`,
+                text: `${name}: this mutable snapshot is superseded. Use newer results or read the current state again.`,
               },
             ],
           },
@@ -84,11 +90,22 @@ export function setupResearchContext(
       const call = calls.get(event.data.message.toolCallId);
       if (call === undefined) continue;
       if (DRAFT_WRITES.has(call.name)) {
-        for (const [key, prior] of latest)
-          if (prior.name === "stock_read_report_draft") {
-            retire(prior.event, prior.name);
-            latest.delete(key);
+        for (const prior of draftReads.keys())
+          retire(prior, "stock_read_report_draft");
+        draftReads.clear();
+      } else if (call.name === "stock_read_report_draft") {
+        const { sections } = JSON.parse(call.arguments) as {
+          sections: string[] | null;
+        };
+        for (const [prior, remaining] of draftReads) {
+          if (remaining !== null && sections !== null)
+            for (const section of sections) remaining.delete(section);
+          if (sections === null || remaining?.size === 0) {
+            retire(prior, call.name);
+            draftReads.delete(prior);
           }
+        }
+        draftReads.set(event, sections === null ? null : new Set(sections));
       } else {
         const key = JSON.stringify([call.name, JSON.parse(call.arguments)]);
         const prior = latest.get(key);
