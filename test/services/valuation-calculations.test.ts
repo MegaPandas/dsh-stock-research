@@ -1586,8 +1586,13 @@ it.each([
         "cancel-a",
       );
     expect(f.runs.readAttempt(bOperation).status).toBe(
-      action === "redo" ? "invalidated" : "cancelled",
+      action === "cancel_task" && adoption === "calculation"
+        ? "cancelled"
+        : "invalidated",
     );
+    expect(
+      f.runs.view(owner).tasks.find(({ taskId }) => taskId === "B")?.status,
+    ).toBe(action === "redo" ? "pending" : "cancelled");
     expect(() =>
       readValuationCalculation(f.runs, f.operation.runId, bCalculationId),
     ).toThrow(/superseded|unsuccessful/);
