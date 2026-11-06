@@ -6,6 +6,7 @@ import {
 } from "../../test/fixtures/research-workflow.js";
 import { sample } from "./research-pipeline.js";
 import { CALCULATION_RULES } from "../../src/app/research-prompts.js";
+export { draftContextSample } from "./draft-context.js";
 
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 type Sizes = {

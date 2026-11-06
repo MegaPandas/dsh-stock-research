@@ -27,7 +27,9 @@ if (fixture === undefined) {
   fixture = join(directory, "fixture.mjs");
 }
 assert.ok(isAbsolute(fixture), "fixture must be an absolute bundle path");
-const { contextSample } = await import(pathToFileURL(fixture).href);
+const { contextSample, draftContextSample } = await import(
+  pathToFileURL(fixture).href
+);
 const results = [];
 const date = "2024-01-03T08:00:00.000Z";
 for (const mode of ["quick", "deep"]) {
@@ -38,6 +40,9 @@ for (const mode of ["quick", "deep"]) {
     mock.timers.reset();
   }
 }
+const draftReads = [];
+for (const size of [4096, 65536])
+  draftReads.push(await draftContextSample(size));
 process.stdout.write(
   JSON.stringify(
     {
@@ -56,6 +61,7 @@ process.stdout.write(
           "serialized field value bytes / serialized tool object bytes",
       },
       results,
+      draftReads,
     },
     null,
     2,
