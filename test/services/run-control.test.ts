@@ -141,6 +141,37 @@ afterEach(() => {
 });
 
 describe("run control transactions", () => {
+  it.each(["redo", "cancel_task"] as const)(
+    "%s invalidates a restored static and dynamic branch without reading artifact bodies",
+    (action) => {
+      const { service, runId, op, root, path } = setup();
+      const a = complete(service, runId, "a");
+      const b = complete(service, runId, "b", "adopts a", [a.ref]);
+      complete(service, runId, "c", "adopts b", [b.ref]);
+      complete(service, runId, "d", "adopts a", [a.ref]);
+      root.close();
+      const restarted = reopen(path);
+      const read = vi.spyOn(fs, "readFileSync");
+      const result =
+        action === "redo"
+          ? restarted.service.redo(op, "a", "redo-a")
+          : restarted.service.cancelTask(
+              op,
+              { taskId: "a", expectedAttempt: 1, reason: "Withdraw" },
+              "cancel-a",
+            );
+      const artifactReads = read.mock.calls.filter(([path]) =>
+        String(path).includes("/artifacts/"),
+      );
+      read.mockRestore();
+      expect(result.affectedTasks).toEqual(["a", "b", "c", "d"]);
+      expect(artifactReads).toHaveLength(0);
+      expect(
+        restarted.service.view(op).tasks.map(({ status }) => status),
+      ).toEqual(Array(4).fill(action === "redo" ? "pending" : "cancelled"));
+    },
+  );
+
   it("persists per-artifact dependencies across restart and includes them in submission identity", () => {
     const { service, store, runId, root, path } = setup();
     const a = complete(service, runId, "a");

@@ -1480,9 +1480,14 @@ function roleTask(
   };
 }
 
-it.each(["calculation", "report"] as const)(
-  "invalidates independent downstream tasks adopting a %s dependency",
-  (adoption) => {
+it.each([
+  ["calculation", "redo"],
+  ["report", "redo"],
+  ["calculation", "cancel_task"],
+  ["report", "cancel_task"],
+] as const)(
+  "invalidates independent downstream tasks adopting a %s dependency on %s",
+  (adoption, action) => {
     const f = setup([roleTask("A"), roleTask("B")]);
     const source = request();
     source.inputs.multiples = [0.5];
@@ -1572,12 +1577,17 @@ it.each(["calculation", "report"] as const)(
         calculationIds: [a.calculationId],
       });
     }
-    f.runs.redo(
-      { runId: f.operation.runId, identity: "coordinator" },
-      "A",
-      "redo-a",
+    const owner = { runId: f.operation.runId, identity: "coordinator" };
+    if (action === "redo") f.runs.redo(owner, "A", "redo-a");
+    else
+      f.runs.cancelTask(
+        owner,
+        { taskId: "A", expectedAttempt: 1, reason: "Withdraw" },
+        "cancel-a",
+      );
+    expect(f.runs.readAttempt(bOperation).status).toBe(
+      action === "redo" ? "invalidated" : "cancelled",
     );
-    expect(f.runs.readAttempt(bOperation).status).toBe("invalidated");
     expect(() =>
       readValuationCalculation(f.runs, f.operation.runId, bCalculationId),
     ).toThrow(/superseded|unsuccessful/);

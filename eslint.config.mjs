@@ -221,7 +221,7 @@ export default defineConfig(
     },
   },
   {
-    files: ["src/services/run/service.ts"],
+    files: ["src/services/run/{service,control,dependencies}.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -233,9 +233,12 @@ export default defineConfig(
                 "@deepseek-ai/*",
                 "**/report/**",
                 "**/projections.*",
+                "**/artifacts/**",
+                "**/valuation/**",
+                "**/contracts/artifact-payloads.*",
               ],
               message:
-                "Run transactions must not depend on report rendering or projection composition.",
+                "Run control and transactions must use dependency metadata, not business content rules or report rendering.",
             },
           ],
         },

@@ -807,18 +807,8 @@ export class RunService implements RunAccess {
       "cancel_task",
       requestId,
       input,
-      (run, contents) =>
-        cancelTask(
-          run,
-          input,
-          JSON.stringify([operation.identity, requestId]),
-          (ref) =>
-            contents.readContent<ArtifactVersion>({
-              kind: "artifact",
-              id: ref.artifactId,
-              revision: ref.revision,
-            }),
-        ),
+      (run) =>
+        cancelTask(run, input, JSON.stringify([operation.identity, requestId])),
     );
   }
 
@@ -866,13 +856,7 @@ export class RunService implements RunAccess {
       requestId,
       { taskId, reason, instruction },
       (run, contents) => {
-        const result = redoRun(run, taskId, (ref) =>
-          contents.readContent<ArtifactVersion>({
-            kind: "artifact",
-            id: ref.artifactId,
-            revision: ref.revision,
-          }),
-        );
+        const result = redoRun(run, taskId);
         if (instruction !== null)
           resumeRun(
             run,
@@ -1271,7 +1255,12 @@ export class RunService implements RunAccess {
             "INVALID_ARTIFACT",
             `Task ${task.taskId} must publish its complete declared output set.`,
           );
-        assertFreshInputs(run, task.taskId, attempt.number, contents);
+        assertFreshInputs(
+          run,
+          task.taskId,
+          attempt.number,
+          artifacts.map(({ dependencies }) => dependencies),
+        );
         if (
           finalize &&
           (run.status !== "active" ||

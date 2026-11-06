@@ -13,6 +13,25 @@ async function boundaryErrors(
 }
 
 describe("run capability boundaries", () => {
+  it.each(["service", "control", "dependencies"])(
+    "keeps %s independent of report and valuation dependency extraction",
+    async (module) => {
+      for (const dependency of [
+        "../../artifacts/references.js",
+        "../../valuation/dependencies.js",
+        "../../contracts/artifact-payloads.js",
+      ]) {
+        expect(
+          await boundaryErrors(
+            `src/services/run/${module}.ts`,
+            `import type { Value } from "${dependency}";`,
+            "no-restricted-imports",
+          ),
+        ).toHaveLength(1);
+      }
+    },
+  );
+
   it.each([
     ["src/app/research-control/index.ts", "../../services/run/service.js"],
     ["src/tools/read.ts", "../services/run/service.js"],

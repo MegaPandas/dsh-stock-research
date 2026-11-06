@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { ArtifactVersion } from "../../contracts/artifacts.js";
 import type { ArtifactRef } from "../../contracts/data.js";
 import { ResearchError } from "../../contracts/errors.js";
 import type {
@@ -193,12 +192,8 @@ export function resumeRun(
   };
 }
 
-function invalidateBranch(
-  run: ResearchRun,
-  taskId: string,
-  readArtifact: (ref: ArtifactRef) => ArtifactVersion,
-): RedoTaskResult {
-  const affected = affectedTaskIds(run, taskId, readArtifact);
+function invalidateBranch(run: ResearchRun, taskId: string): RedoTaskResult {
+  const affected = affectedTaskIds(run, taskId);
   const stopAttempts: AttemptTarget[] = [];
   const invalidatedRefs: ArtifactRef[] = [];
   const invalidatedAttempts = new Map<string, number>();
@@ -238,21 +233,16 @@ function invalidateBranch(
   };
 }
 
-export function redoRun(
-  run: ResearchRun,
-  taskId: string,
-  readArtifact: (ref: ArtifactRef) => ArtifactVersion,
-): RedoTaskResult {
+export function redoRun(run: ResearchRun, taskId: string): RedoTaskResult {
   mutable(run);
   taskState(run, taskId);
-  return invalidateBranch(run, taskId, readArtifact);
+  return invalidateBranch(run, taskId);
 }
 
 export function cancelTask(
   run: ResearchRun,
   input: CancelTaskInput,
   cancellationId: string,
-  readArtifact: (ref: ArtifactRef) => ArtifactVersion,
 ): CancelTaskResult {
   mutable(run);
   const task = taskState(run, input.taskId);
@@ -262,7 +252,7 @@ export function cancelTask(
       "STALE_ATTEMPT",
       `Task ${input.taskId} no longer has attempt ${input.expectedAttempt}.`,
     );
-  const result = invalidateBranch(run, input.taskId, readArtifact);
+  const result = invalidateBranch(run, input.taskId);
   const affected = new Set(result.affectedTasks);
   for (const task of run.tasks)
     if (affected.has(task.taskId)) {

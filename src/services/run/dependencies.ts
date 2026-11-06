@@ -1,9 +1,4 @@
-import type {
-  ArtifactInput,
-  ArtifactVersion,
-} from "../../contracts/artifacts.js";
-import type { ResearchArtifactInput } from "../../contracts/artifact-payloads.js";
-import type { ArtifactRef } from "../../contracts/data.js";
+import type { ArtifactDependencies } from "../../contracts/artifacts.js";
 import { ResearchError } from "../../contracts/errors.js";
 import type {
   ClaimResult,
@@ -11,17 +6,18 @@ import type {
   RedoTaskResult,
   ResearchRun,
 } from "../../contracts/runs.js";
-import { artifactCalculationIds } from "../../artifacts/references.js";
 import { artifactKey } from "../../contracts/artifact-identity.js";
 
-export function affectedTaskIds(
-  run: ResearchRun,
-  taskId: string,
-  readArtifact: (ref: ArtifactRef) => ArtifactVersion,
-): Set<string> {
+export function affectedTaskIds(run: ResearchRun, taskId: string): Set<string> {
   const tasks = new Map(run.tasks.map((task) => [task.taskId, task]));
   const dependents = new Map<string, Set<string>>();
   const owners = new Map<string, string>();
+  const artifacts = new Map(
+    run.artifacts.map(({ ref, dependencies }) => [
+      artifactKey(ref),
+      dependencies,
+    ]),
+  );
   function edge(upstream: string, downstream: string) {
     let next = dependents.get(upstream);
     if (next === undefined) {
@@ -60,14 +56,14 @@ export function affectedTaskIds(
   }
   for (const task of run.tasks) {
     if (task.status === "pending" || task.status === "cancelled") continue;
-    const outputs = task.outputRefs.map(
-      (ref) => readArtifact(ref).content as ResearchArtifactInput,
+    const outputs = task.outputRefs.map((ref) =>
+      artifacts.get(artifactKey(ref))!,
     );
-    for (const content of outputs)
-      adoptCalculations(artifactCalculationIds(content), task.taskId);
+    for (const dependencies of outputs)
+      adoptCalculations(dependencies.calculationIds, task.taskId);
     const inputs = [
       ...task.attempts.at(-1)!.inputRefs,
-      ...outputs.flatMap((content) => content.inputRefs),
+      ...outputs.flatMap((dependencies) => dependencies.inputRefs),
     ];
     for (const ref of inputs) {
       const owner = owners.get(artifactKey(ref));
@@ -90,10 +86,10 @@ export function assertFreshInputs(
   run: ResearchRun,
   taskId: string,
   attempt: number,
-  contents: readonly ArtifactInput[],
+  dependencies: readonly ArtifactDependencies[],
 ): void {
   const inputs = new Set(
-    contents.flatMap((content) => content.inputRefs.map(artifactKey)),
+    dependencies.flatMap(({ inputRefs }) => inputRefs.map(artifactKey)),
   );
   if (inputs.size === 0) return;
   // An extra dependency becomes known at submission; compare it with redos since claim.
