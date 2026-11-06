@@ -1,4 +1,4 @@
-import type { ArtifactKind } from "./artifacts.js";
+import type { ArtifactDependencies, ArtifactKind } from "./artifacts.js";
 import type { JsonValue } from "./json.js";
 import type { ArtifactRef, ISOTime, ResearchScope, SourceRef } from "./data.js";
 import type { ContentReader, ContentRef, StoredRun } from "./storage.js";
@@ -248,6 +248,7 @@ export interface RunArtifact {
   taskId: string;
   attempt: number;
   createdAt: ISOTime;
+  dependencies: ArtifactDependencies;
 }
 export interface BlockReasonInput {
   taskId: string | null;
@@ -259,7 +260,7 @@ export interface BlockReason extends BlockReasonInput {
   id: string;
 }
 export interface RunState {
-  stateVersion: 3;
+  stateVersion: 4;
   lineage: RunLineage | null;
   scope: ResearchScope;
   mode: "quick" | "deep";

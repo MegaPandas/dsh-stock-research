@@ -15,6 +15,7 @@ import { createRunService } from "../../src/services/run/index.js";
 import type { RunAccess } from "../../src/contracts/run-access.js";
 import { RunStore } from "../../src/runs/store.js";
 import { DataRoot } from "../../src/storage/data-root.js";
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import { US_SECURITY } from "../fixtures/market.js";
 
 const paths: string[] = [];
@@ -116,7 +117,7 @@ function complete(
   const artifact = content(body, inputs);
   const result = service.commitArtifact(
     operation,
-    [artifact],
+    [prepareArtifactCommit(artifact, [])],
     `submit-${taskId}-${suffix}`,
   );
   return { operation, artifact, result, ref: result.refs[0]! };
@@ -140,6 +141,39 @@ afterEach(() => {
 });
 
 describe("run control transactions", () => {
+  it("persists per-artifact dependencies across restart and includes them in submission identity", () => {
+    const { service, store, runId, root, path } = setup();
+    const a = complete(service, runId, "a");
+    const b = complete(service, runId, "b", "adopts a", [a.ref]);
+    const saved = store.read(runId);
+    expect(saved.artifacts.map(({ dependencies }) => dependencies)).toEqual([
+      { inputRefs: [], calculationIds: [] },
+      { inputRefs: [a.ref], calculationIds: [] },
+    ]);
+    root.close();
+    const restarted = reopen(path);
+    expect(restarted.service.referenceContext(runId).artifacts).toEqual(
+      saved.artifacts,
+    );
+    expect(
+      restarted.service.artifactForCall(
+        b.operation,
+        [b.artifact],
+        "submit-b-1",
+      ),
+    ).toEqual(b.result);
+    const inconsistent = prepareArtifactCommit(b.artifact, []);
+    inconsistent.dependencies.inputRefs = [];
+    expect(() =>
+      restarted.service.commitArtifact(
+        b.operation,
+        [inconsistent],
+        "submit-b-1",
+      ),
+    ).toThrowError(expect.objectContaining({ code: "REQUEST_CONFLICT" }));
+    expect(restarted.store.read(runId)).toEqual(saved);
+  });
+
   it("keeps claimed input versions in reference metadata after current outputs are withdrawn", () => {
     const { service, op, runId } = setup();
     const original = complete(service, runId, "a");
@@ -232,7 +266,11 @@ describe("run control transactions", () => {
     expect(snapshots.map(({ readyTasks }) => readyTasks)).toEqual([["b"]]);
     expect(claim(service, runId, "a")).toEqual(a);
     expect(snapshots).toHaveLength(1);
-    service.commitArtifact(a, [content("a")], "submit-a");
+    service.commitArtifact(
+      a,
+      [prepareArtifactCommit(content("a"), [])],
+      "submit-a",
+    );
     expect(snapshots.map(({ readyTasks }) => readyTasks)).toEqual([
       ["b"],
       ["b", "d"],
@@ -338,14 +376,18 @@ describe("run control transactions", () => {
     expect(
       service.commitArtifact(
         successful.operation,
-        [successful.artifact],
+        [prepareArtifactCommit(successful.artifact, [])],
         "submit-a-1",
       ),
     ).toEqual(successful.result);
     expect(service.cancel(op, "cancel")).toEqual(result);
     expect(store.read(runId)).toEqual(state);
     expect(() =>
-      service.commitArtifact(running, [content("late")], "late"),
+      service.commitArtifact(
+        running,
+        [prepareArtifactCommit(content("late"), [])],
+        "late",
+      ),
     ).toThrowError(expect.objectContaining({ code: "STALE_ATTEMPT" }));
     for (const action of [
       () => service.cancel(op, "new-cancel"),
@@ -432,9 +474,17 @@ describe("run control transactions", () => {
       failure: { code: "CANCELLED", message: "Reconsider this branch" },
     });
     expect(() =>
-      service.commitArtifact(a, [content("late")], "late"),
+      service.commitArtifact(
+        a,
+        [prepareArtifactCommit(content("late"), [])],
+        "late",
+      ),
     ).toThrowError(expect.objectContaining({ code: "STALE_ATTEMPT" }));
-    service.commitArtifact(b, [content("independent")], "submit-b");
+    service.commitArtifact(
+      b,
+      [prepareArtifactCommit(content("independent"), [])],
+      "submit-b",
+    );
     expect(service.view(op)).toMatchObject({
       status: "active",
       readyTasks: ["c"],
@@ -472,7 +522,11 @@ describe("run control transactions", () => {
       fs.existsSync(join(runDirectory(path, runId), "reports", "b.md")),
     ).toBe(false);
     expect(() =>
-      service.commitArtifact(c, [content("late")], "late"),
+      service.commitArtifact(
+        c,
+        [prepareArtifactCommit(content("late"), [])],
+        "late",
+      ),
     ).toThrowError(expect.objectContaining({ code: "STALE_ATTEMPT" }));
     const saved = store.read(runId);
     root.close();
@@ -578,7 +632,7 @@ describe("run control transactions", () => {
     );
     service.commitArtifact(
       running,
-      [content("completed while blocked")],
+      [prepareArtifactCommit(content("completed while blocked"), [])],
       "submit",
     );
     expect(store.read(runId)).toMatchObject({
@@ -610,7 +664,12 @@ describe("run control transactions", () => {
       payload: { rating: "buy" },
     };
     const report: ArtifactInput = { ...content("report"), kind: "report" };
-    const result = service.finalize(operation, decision, report, "finalize");
+    const result = service.finalize(
+      operation,
+      prepareArtifactCommit(decision, []),
+      prepareArtifactCommit(report, []),
+      "finalize",
+    );
     const saved = store.read(runId);
     for (const action of [
       () => service.cancel(op, "cancel"),
@@ -645,9 +704,14 @@ describe("run control transactions", () => {
         expect.objectContaining({ code: "ACCESS_DENIED" }),
       );
     }
-    expect(service.finalize(operation, decision, report, "finalize")).toEqual(
-      result,
-    );
+    expect(
+      service.finalize(
+        operation,
+        prepareArtifactCommit(decision, []),
+        prepareArtifactCommit(report, []),
+        "finalize",
+      ),
+    ).toEqual(result);
     expect(store.read(runId)).toEqual(saved);
   });
 
@@ -866,7 +930,7 @@ describe("run control transactions", () => {
     expect(
       restarted.service.commitArtifact(
         old.operation,
-        [old.artifact],
+        [prepareArtifactCommit(old.artifact, [])],
         "submit-a-1",
       ),
     ).toEqual(old.result);
@@ -899,7 +963,7 @@ describe("run control transactions", () => {
       expect(() =>
         service.commitArtifact(
           consumer,
-          [content("late dependency", [a.ref])],
+          [prepareArtifactCommit(content("late dependency", [a.ref]), [])],
           "late-submit",
         ),
       ).toThrowError(expect.objectContaining({ code: "STALE_ATTEMPT" }));
@@ -942,7 +1006,11 @@ describe("run control transactions", () => {
       sessionId: "current-a",
     };
     service.bindTaskSession(current);
-    service.commitArtifact(current, [content("current")], "submit-a");
+    service.commitArtifact(
+      current,
+      [prepareArtifactCommit(content("current"), [])],
+      "submit-a",
+    );
     const unbound = claim(service, runId, "b");
     const before = store.read(runId);
 

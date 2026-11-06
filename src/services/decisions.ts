@@ -13,6 +13,10 @@ import { renderDecisionReport } from "../report/decision.js";
 import { selectDecisionInputs } from "./decision-basics.js";
 import { ArtifactInputs } from "./artifact-inputs.js";
 import { summarizeArtifactGaps } from "../artifacts/gaps.js";
+import {
+  artifactCalculationIds,
+  prepareArtifactCommit,
+} from "../artifacts/references.js";
 import type { RunCommands, RunReader } from "../contracts/run-access.js";
 
 export class DecisionService {
@@ -157,7 +161,12 @@ export class DecisionService {
         },
       };
       signal?.throwIfAborted();
-      return this.runs.finalize(taskOperation, decision, report, requestId);
+      return this.runs.finalize(
+        taskOperation,
+        prepareArtifactCommit(decision, artifactCalculationIds(decision)),
+        prepareArtifactCommit(report, artifactCalculationIds(report)),
+        requestId,
+      );
     } catch (cause) {
       if (
         !(cause instanceof ResearchError) ||

@@ -1,3 +1,7 @@
+import {
+  artifactCalculationIds,
+  prepareArtifactCommit,
+} from "../../src/artifacts/references.js";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -305,7 +309,11 @@ export function decisionFixture(options: DecisionFixtureOptions = {}) {
       options.deferDraft
         ? { refs: [] }
         : options.unvalidatedDraft
-          ? runs.commitArtifact(managerOp, [draft], "draft")
+          ? runs.commitArtifact(
+              managerOp,
+              [prepareArtifactCommit(draft, artifactCalculationIds(draft))],
+              "draft",
+            )
           : artifacts.submitArtifact(managerOp, [draft], "draft")
     ).refs[0]!;
     return {

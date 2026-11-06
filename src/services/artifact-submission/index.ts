@@ -1,4 +1,5 @@
 import type {
+  ArtifactCommitInput,
   ArtifactVersion,
   DecisionDraftValidation,
 } from "../../contracts/artifacts.js";
@@ -17,7 +18,10 @@ import type {
 import type { RegisteredEvidenceRecord } from "../../contracts/task-data.js";
 import { parseArtifactInput } from "../../artifacts/schema.js";
 import { isStageReport } from "../../artifacts/analysis-report.js";
-import { artifactReferences } from "../../artifacts/references.js";
+import {
+  artifactReferences,
+  prepareArtifactCommit,
+} from "../../artifacts/references.js";
 import { EvidenceTimeError, verifyEvidence } from "../../evidence/checks.js";
 import { readPointer, SelectorError } from "../../json/pointer.js";
 import { referenceField } from "../../evidence/fields.js";
@@ -78,7 +82,7 @@ export class ArtifactService {
     const checked = this.validateArtifact(operation, contents, requestId);
     return this.runs.commitArtifact(
       operation,
-      checked.contents,
+      checked.artifacts,
       requestId,
       checked.decisionValidation,
     );
@@ -90,7 +94,7 @@ export class ArtifactService {
     contents: unknown,
     contentId: string,
   ): {
-    contents: ResearchArtifactInput[];
+    artifacts: ArtifactCommitInput[];
     decisionValidation?: DecisionDraftValidation;
   } {
     if (!Array.isArray(contents) || contents.length === 0)
@@ -141,7 +145,12 @@ export class ArtifactService {
         );
       }
     }
-    this.checkReferences(operation, captured, context, calculations.read);
+    const artifacts = this.checkReferences(
+      operation,
+      captured,
+      context,
+      calculations.read,
+    );
     const checks = this.numbers.checkNumbersBatch(
       operation,
       captured.flatMap((content, index) =>
@@ -160,7 +169,7 @@ export class ArtifactService {
     if (checks.some((check) => !check.passed))
       throw new ArtifactNumberError(checks);
     const draft = captured.find((content) => content.kind === "decision_draft");
-    if (draft === undefined) return { contents: captured };
+    if (draft === undefined) return { artifacts };
     const pending: ResearchArtifactVersion = {
       ref: {
         runId: operation.runId,
@@ -197,7 +206,7 @@ export class ArtifactService {
       warnings.push(cause.message);
     }
     return {
-      contents: captured,
+      artifacts,
       decisionValidation: {
         version: 2,
         computedReturn: basics.computedReturn,
@@ -211,7 +220,7 @@ export class ArtifactService {
     contents: ResearchArtifactInput[],
     context: RunReferenceContext,
     readCalculation: (id: string) => ValuationCalculation,
-  ): void {
+  ): ArtifactCommitInput[] {
     const attempt = context.attempt(operation.taskId, operation.attempt);
     const registered = new Set(
       context.artifacts.map((entry) => artifactKey(entry.ref)),
@@ -219,6 +228,7 @@ export class ArtifactService {
     const artifacts = new Map<string, ArtifactVersion>();
     const evidence = new Map<string, RegisteredEvidenceRecord<EvidenceData>>();
     const checkedSources = new Set<string>();
+    const commits: ArtifactCommitInput[] = [];
     const sourceRecord = (ref: SourceRef) => {
       if (ref.runId !== context.runId)
         invalid("Payload evidence must belong to the authorized run.");
@@ -330,6 +340,8 @@ export class ArtifactService {
           throw new ResearchError("INVALID_ARTIFACT", cause.message, { cause });
         }
       }
+      commits.push(prepareArtifactCommit(content, refs.calculations));
     }
+    return commits;
   }
 }

@@ -1,3 +1,4 @@
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -137,7 +138,11 @@ function completeAnalysis(
   runId: string,
 ) {
   const op = claim(service, runId, "analysis");
-  return service.commitArtifact(op, [artifact("analysis")], "submit-analysis");
+  return service.commitArtifact(
+    op,
+    [prepareArtifactCommit(artifact("analysis"), [])],
+    "submit-analysis",
+  );
 }
 function readyFinal(
   service: Pick<RunAccess, "claim" | "commitArtifact">,
@@ -145,7 +150,11 @@ function readyFinal(
 ) {
   completeAnalysis(service, runId);
   const digest = claim(service, runId, "digest");
-  service.commitArtifact(digest, [artifact("digest")], "submit-digest");
+  service.commitArtifact(
+    digest,
+    [prepareArtifactCommit(artifact("digest"), [])],
+    "submit-digest",
+  );
   return claim(service, runId, "finalize");
 }
 function runDirectory(path: string, runId: string) {
@@ -173,7 +182,7 @@ describe("run service transactions", () => {
     const { runId } = service.open("coordinator", supplied, "open");
     const state = store.read(runId);
     expect(state).toMatchObject({
-      stateVersion: 3,
+      stateVersion: 4,
       lineage: null,
       status: "active",
       scope: supplied.definition.scope,
@@ -357,7 +366,11 @@ describe("run service transactions", () => {
     const op = claim(service, runId, "analysis");
     setTime("2024-07-01T13:00:00.000Z");
     const content = artifact("analysis");
-    const result = service.commitArtifact(op, [content], "submit");
+    const result = service.commitArtifact(
+      op,
+      [prepareArtifactCommit(content, [])],
+      "submit",
+    );
     const ref = result.refs[0]!;
     expect(ref).toMatchObject({
       runId,
@@ -526,9 +539,17 @@ describe("run service transactions", () => {
     const next = claim(service, runId, "analysis", "retry");
     expect(next.attempt).toBe(2);
     expect(() =>
-      service.commitArtifact(old, [artifact("analysis")], "late"),
+      service.commitArtifact(
+        old,
+        [prepareArtifactCommit(artifact("analysis"), [])],
+        "late",
+      ),
     ).toThrowError(expect.objectContaining({ code: "STALE_ATTEMPT" }));
-    service.commitArtifact(next, [artifact("analysis")], "new-submit");
+    service.commitArtifact(
+      next,
+      [prepareArtifactCommit(artifact("analysis"), [])],
+      "new-submit",
+    );
     expect(
       store
         .read(runId)
@@ -548,7 +569,11 @@ describe("run service transactions", () => {
     const { runId } = service.open("coordinator", input(), "open");
     const op = claim(service, runId, "analysis");
     const content = artifact("analysis", { payload: { first: 1, second: 2 } });
-    const result = service.commitArtifact(op, [content], "submit");
+    const result = service.commitArtifact(
+      op,
+      [prepareArtifactCommit(content, [])],
+      "submit",
+    );
     const saved = store.read(runId);
     const equivalent = {
       payload: { second: 2, first: 1 },
@@ -558,12 +583,18 @@ describe("run service transactions", () => {
       title: content.title,
       kind: content.kind,
     };
-    expect(service.commitArtifact(op, [equivalent], "submit")).toEqual(result);
+    expect(
+      service.commitArtifact(
+        op,
+        [prepareArtifactCommit(equivalent, [])],
+        "submit",
+      ),
+    ).toEqual(result);
     expect(store.read(runId)).toEqual(saved);
     expect(() =>
       service.commitArtifact(
         op,
-        [artifact("analysis", { body: "changed" })],
+        [prepareArtifactCommit(artifact("analysis", { body: "changed" }), [])],
         "submit",
       ),
     ).toThrowError(expect.objectContaining({ code: "REQUEST_CONFLICT" }));
@@ -581,9 +612,13 @@ describe("run service transactions", () => {
       const { runId } = service.open("coordinator", input(), "open");
       const op = claim(service, runId, "analysis");
       const saved = store.read(runId);
-      expect(() => service.commitArtifact(op, contents, "submit")).toThrowError(
-        expect.objectContaining({ code: "INVALID_ARTIFACT" }),
-      );
+      expect(() =>
+        service.commitArtifact(
+          op,
+          contents.map((content) => prepareArtifactCommit(content, [])),
+          "submit",
+        ),
+      ).toThrowError(expect.objectContaining({ code: "INVALID_ARTIFACT" }));
       expect(store.read(runId)).toEqual(saved);
       expect(service.view({ runId }).readyTasks).not.toContain("digest");
     },
@@ -607,12 +642,19 @@ describe("run service transactions", () => {
     const op = claim(service, runId, "manager");
     const saved = store.read(runId);
     expect(() =>
-      service.commitArtifact(op, [artifact("plan")], "incomplete"),
+      service.commitArtifact(
+        op,
+        [prepareArtifactCommit(artifact("plan"), [])],
+        "incomplete",
+      ),
     ).toThrowError(expect.objectContaining({ code: "INVALID_ARTIFACT" }));
     expect(store.read(runId)).toEqual(saved);
     const result = service.commitArtifact(
       op,
-      [artifact("decision_draft"), artifact("plan")],
+      [
+        prepareArtifactCommit(artifact("decision_draft"), []),
+        prepareArtifactCommit(artifact("plan"), []),
+      ],
       "complete",
     );
     expect(
@@ -631,8 +673,8 @@ describe("run service transactions", () => {
     expect(() =>
       service.finalize(
         analysis,
-        artifact("decision"),
-        artifact("report"),
+        prepareArtifactCommit(artifact("decision"), []),
+        prepareArtifactCommit(artifact("report"), []),
         "wrong-task",
       ),
     ).toThrowError(expect.objectContaining({ code: "INVALID_ARTIFACT" }));
@@ -640,15 +682,18 @@ describe("run service transactions", () => {
     expect(() =>
       service.finalize(
         final,
-        artifact("decision"),
-        artifact("report"),
+        prepareArtifactCommit(artifact("decision"), []),
+        prepareArtifactCommit(artifact("report"), []),
         "too-early",
       ),
     ).toThrowError(expect.objectContaining({ code: "DATA_INSUFFICIENT" }));
     expect(() =>
       service.commitArtifact(
         final,
-        [artifact("decision"), artifact("report")],
+        [
+          prepareArtifactCommit(artifact("decision"), []),
+          prepareArtifactCommit(artifact("report"), []),
+        ],
         "wrong-entry",
       ),
     ).toThrowError(expect.objectContaining({ code: "INVALID_ARTIFACT" }));
@@ -663,8 +708,8 @@ describe("run service transactions", () => {
     expect(() =>
       service.finalize(
         final,
-        artifact("decision"),
-        artifact("report"),
+        prepareArtifactCommit(artifact("decision"), []),
+        prepareArtifactCommit(artifact("report"), []),
         "blocked",
       ),
     ).toThrowError(expect.objectContaining({ code: "DATA_INSUFFICIENT" }));
@@ -682,7 +727,12 @@ describe("run service transactions", () => {
       inputRefs: store.read(runId).tasks[2]!.attempts[0]!.inputRefs,
     });
     setTime("2024-07-01T14:00:00.000Z");
-    const result = service.finalize(final, decision, report, "final");
+    const result = service.finalize(
+      final,
+      prepareArtifactCommit(decision, []),
+      prepareArtifactCommit(report, []),
+      "final",
+    );
     const saved = store.read(runId);
     expect(saved).toMatchObject({
       status: "completed",
@@ -701,13 +751,25 @@ describe("run service transactions", () => {
       JSON.parse(fs.readFileSync(join(directory, "decision.json"), "utf8")),
     ).toEqual(decision.payload);
     fs.unlinkSync(join(directory, "report.md"));
-    expect(service.finalize(final, decision, report, "final")).toEqual(result);
+    expect(
+      service.finalize(
+        final,
+        prepareArtifactCommit(decision, []),
+        prepareArtifactCommit(report, []),
+        "final",
+      ),
+    ).toEqual(result);
     expect(fs.readFileSync(join(directory, "report.md"), "utf8")).toContain(
       "report body",
     );
     expect(store.read(runId)).toEqual(saved);
     expect(() =>
-      service.finalize(final, decision, report, "new-final"),
+      service.finalize(
+        final,
+        prepareArtifactCommit(decision, []),
+        prepareArtifactCommit(report, []),
+        "new-final",
+      ),
     ).toThrowError(expect.objectContaining({ code: "STALE_ATTEMPT" }));
     expect(() =>
       service.claim(
@@ -731,12 +793,20 @@ describe("run service transactions", () => {
     });
     expect(
       caught(() =>
-        service.commitArtifact(op, [artifact("analysis")], "submit"),
+        service.commitArtifact(
+          op,
+          [prepareArtifactCommit(artifact("analysis"), [])],
+          "submit",
+        ),
       ),
     ).toMatchObject({ code: "STORAGE_FAILED", cause: failure });
     vi.restoreAllMocks();
     expect(store.read(runId)).toEqual(saved);
-    const result = service.commitArtifact(op, [artifact("analysis")], "submit");
+    const result = service.commitArtifact(
+      op,
+      [prepareArtifactCommit(artifact("analysis"), [])],
+      "submit",
+    );
     expect(result.refs).toHaveLength(1);
     expect(store.read(runId).tasks[0]!.status).toBe("succeeded");
     expect(
@@ -764,7 +834,11 @@ describe("run service transactions", () => {
     });
     expect(
       caught(() =>
-        service.commitArtifact(op, [artifact("analysis")], "submit"),
+        service.commitArtifact(
+          op,
+          [prepareArtifactCommit(artifact("analysis"), [])],
+          "submit",
+        ),
       ),
     ).toMatchObject({ code: "STORAGE_FAILED", cause: failure });
     vi.restoreAllMocks();
@@ -774,7 +848,11 @@ describe("run service transactions", () => {
     const versions = fs.readdirSync(
       join(runDirectory(path, runId), "artifacts", ref.artifactId),
     );
-    const result = service.commitArtifact(op, [artifact("analysis")], "submit");
+    const result = service.commitArtifact(
+      op,
+      [prepareArtifactCommit(artifact("analysis"), [])],
+      "submit",
+    );
     expect(result.refs).toEqual([ref]);
     expect(store.read(runId)).toEqual(saved);
     expect(
@@ -796,13 +874,21 @@ describe("run service transactions", () => {
     });
     expect(
       caught(() =>
-        service.commitArtifact(op, [artifact("analysis")], "submit"),
+        service.commitArtifact(
+          op,
+          [prepareArtifactCommit(artifact("analysis"), [])],
+          "submit",
+        ),
       ),
     ).toMatchObject({ code: "STORAGE_FAILED", cause: failure });
     vi.restoreAllMocks();
     const saved = store.read(runId);
     expect(saved.tasks[0]!.status).toBe("succeeded");
-    const result = service.commitArtifact(op, [artifact("analysis")], "submit");
+    const result = service.commitArtifact(
+      op,
+      [prepareArtifactCommit(artifact("analysis"), [])],
+      "submit",
+    );
     expect(result.refs).toEqual(saved.tasks[0]!.outputRefs);
     expect(store.read(runId)).toEqual(saved);
     expect(
@@ -842,13 +928,22 @@ describe("run service transactions", () => {
       };
     };
     const published = measured(() =>
-      service.commitArtifact(op, contents, "submit"),
+      service.commitArtifact(
+        op,
+        contents.map((content) => prepareArtifactCommit(content, [])),
+        "submit",
+      ),
     );
     expect(published.manifests).toBe(2);
     const canonical = store.read(runId);
     const report = join(runDirectory(path, runId), "reports", "analysis.md");
     for (const action of [
-      () => service.commitArtifact(op, contents, "submit"),
+      () =>
+        service.commitArtifact(
+          op,
+          contents.map((content) => prepareArtifactCommit(content, [])),
+          "submit",
+        ),
       () => service.artifactForCall(op, contents, "submit"),
       () => service.serviceForCall(op, "submit", "commit_artifact").result,
     ]) {
@@ -910,7 +1005,7 @@ describe("run service transactions", () => {
     expect(
       restored.service.commitArtifact(
         op,
-        [artifact("analysis")],
+        [prepareArtifactCommit(artifact("analysis"), [])],
         "submit-analysis",
       ),
     ).toEqual(result);
@@ -939,12 +1034,21 @@ describe("run service transactions", () => {
     const { runId } = service.open("coordinator", supplied, "open");
     service.commitArtifact(
       claim(service, runId, "earlier"),
-      [artifact("digest", { body: "earlier digest" })],
+      [
+        prepareArtifactCommit(
+          artifact("digest", { body: "earlier digest" }),
+          [],
+        ),
+      ],
       "submit-earlier",
     );
     const later = claim(service, runId, "later");
     const contents = [artifact("digest", { body: "later digest" })];
-    const submitted = service.commitArtifact(later, contents, "submit-later");
+    const submitted = service.commitArtifact(
+      later,
+      contents.map((content) => prepareArtifactCommit(content, [])),
+      "submit-later",
+    );
     const filename = join(runDirectory(path, runId), "digest.md");
     expect(fs.readFileSync(filename, "utf8")).toBe(
       "# digest title\n\nlater digest\n",
@@ -956,9 +1060,13 @@ describe("run service transactions", () => {
     );
     const saved = store.read(runId);
     fs.unlinkSync(filename);
-    expect(service.commitArtifact(later, contents, "submit-later")).toEqual(
-      submitted,
-    );
+    expect(
+      service.commitArtifact(
+        later,
+        contents.map((content) => prepareArtifactCommit(content, [])),
+        "submit-later",
+      ),
+    ).toEqual(submitted);
     expect(fs.readFileSync(filename, "utf8")).toBe(
       "# digest title\n\nearlier digest\n",
     );
@@ -982,7 +1090,10 @@ describe("run service transactions", () => {
     const { runId } = service.open("coordinator", supplied, "open");
     service.commitArtifact(
       claim(service, runId, "discussion"),
-      [artifact("debate"), artifact("risk")],
+      [
+        prepareArtifactCommit(artifact("debate"), []),
+        prepareArtifactCommit(artifact("risk"), []),
+      ],
       "submit",
     );
     const markdown = fs.readFileSync(

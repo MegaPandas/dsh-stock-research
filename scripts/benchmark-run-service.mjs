@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
 import {
+  prepareArtifactCommit,
   DataRoot,
   createRunService,
   RunStore,
@@ -96,13 +97,21 @@ try {
       payload: { findings: ["synthetic benchmark"] },
     };
     const commitStart = performance.now();
-    service.commitArtifact(operation, [content], "submit");
+    service.commitArtifact(
+      operation,
+      [prepareArtifactCommit(content, [])],
+      "submit",
+    );
     commits.push(performance.now() - commitStart);
     submitted.push({ operation, content });
   }
   for (const { operation, content } of submitted) {
     const replayStart = performance.now();
-    service.commitArtifact(operation, [content], "submit");
+    service.commitArtifact(
+      operation,
+      [prepareArtifactCommit(content, [])],
+      "submit",
+    );
     replays.push(performance.now() - replayStart);
   }
   console.log(

@@ -1,3 +1,4 @@
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -149,7 +150,7 @@ function complete(
   };
   return service.commitArtifact(
     { ...claim, identity: taskId, sessionId: null },
-    [content],
+    [prepareArtifactCommit(content, [])],
     `submit-${requestId}`,
   ).refs;
 }
@@ -326,14 +327,17 @@ describe("persistent stage acceptance", () => {
     h.service.commitArtifact(
       { ...claim, identity: "digest", sessionId: null },
       [
-        {
-          kind: "digest",
-          title: "摘要",
-          body: "摘要",
-          inputRefs: claim.inputRefs,
-          claims: [],
-          payload: {},
-        },
+        prepareArtifactCommit(
+          {
+            kind: "digest",
+            title: "摘要",
+            body: "摘要",
+            inputRefs: claim.inputRefs,
+            claims: [],
+            payload: {},
+          },
+          [],
+        ),
       ],
       "submit-digest",
     );

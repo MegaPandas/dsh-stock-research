@@ -1,3 +1,4 @@
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import type { CollectionSnapshot } from "../../src/contracts/collection.js";
 import type { ArtifactRef } from "../../src/contracts/data.js";
 import type { ArtifactPayloads } from "../../src/contracts/artifact-payloads.js";
@@ -69,14 +70,17 @@ export function completeCollectionTasks(
     refs[task.id] = runs.commitArtifact(
       { ...claim, identity, sessionId: null },
       [
-        {
-          kind: "collection",
-          title: `Fixed ${node} fixture`,
-          body: "Fixed collection fixture.",
-          inputRefs: claim.inputRefs,
-          claims: [],
-          payload,
-        },
+        prepareArtifactCommit(
+          {
+            kind: "collection",
+            title: `Fixed ${node} fixture`,
+            body: "Fixed collection fixture.",
+            inputRefs: claim.inputRefs,
+            claims: [],
+            payload,
+          },
+          [],
+        ),
       ],
       `fixture:${task.id}`,
     ).refs[0]!;

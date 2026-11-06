@@ -14,6 +14,7 @@ const core = await import(
     ? "@megapandas/dsh-stock-research/core"
     : pathToFileURL(resolve(process.argv[2])).href
 );
+const { prepareArtifactCommit } = core;
 const mode = process.argv[3] ?? "both";
 assert.ok(["wave", "scheduler", "both"].includes(mode));
 const modes = mode === "both" ? ["wave", "scheduler"] : [mode];
@@ -142,15 +143,15 @@ async function sample(entry, workload) {
             );
             runs.finalize(
               taskOperation,
-              artifact("decision"),
-              artifact("report"),
+              prepareArtifactCommit(artifact("decision"), []),
+              prepareArtifactCommit(artifact("report"), []),
               "submit",
             );
           } else {
             await setTimeout(workload[`${taskId}Ms`], undefined, { signal });
             runs.commitArtifact(
               taskOperation,
-              [artifact("analysis")],
+              [prepareArtifactCommit(artifact("analysis"), [])],
               "submit",
             );
           }

@@ -20,7 +20,7 @@ function fixture() {
     runId: "run-one",
     revision: 3,
     contents: [],
-    stateVersion: 3,
+    stateVersion: 4,
     lineage: null,
     scope,
     mode: "quick",
@@ -71,6 +71,7 @@ function fixture() {
         taskId: "analysis",
         attempt: 1,
         createdAt: "2024-01-02T21:02:00.000Z",
+        dependencies: { inputRefs: [], calculationIds: [] },
       },
     ],
     evidence: [],
@@ -213,6 +214,32 @@ function taskDataFixture() {
 }
 
 describe("stored run restoration boundary", () => {
+  it.each([
+    undefined,
+    { inputRefs: [], calculationIds: null },
+    {
+      inputRefs: [{ runId: "run-one", artifactId: "source", revision: 0 }],
+      calculationIds: [],
+    },
+  ])(
+    "rejects missing or malformed artifact dependency metadata: %j",
+    (dependencies) => {
+      const value = fixture();
+      const stored = {
+        ...value,
+        artifacts: value.artifacts.map((artifact) => ({
+          ...artifact,
+          dependencies,
+        })),
+      };
+      const before = structuredClone(stored);
+      expect(() => assertStoredRun(stored)).toThrowError(
+        expect.objectContaining({ code: "STORAGE_FAILED" }),
+      );
+      expect(stored).toEqual(before);
+    },
+  );
+
   it("preserves explicit workflow policy and rejects malformed policy at the storage boundary", () => {
     const base = fixture();
     const value = {
@@ -263,7 +290,7 @@ describe("stored run restoration boundary", () => {
     expect(assertStoredRun(value)).toBeUndefined();
   });
 
-  it.each([1, 2])(
+  it.each([1, 2, 3])(
     "rejects prior business version %i without implicitly upgrading it",
     (version) => {
       const value: Partial<ReturnType<typeof fixture>> = {

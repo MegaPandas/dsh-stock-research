@@ -1,3 +1,4 @@
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -707,8 +708,11 @@ describe("numeric claim gate", () => {
         content: original,
       }).passed,
     ).toBe(true);
-    const saved = c.runs.commitArtifact(c.operation, [original], "submit")
-      .refs[0]!;
+    const saved = c.runs.commitArtifact(
+      c.operation,
+      [prepareArtifactCommit(original, [])],
+      "submit",
+    ).refs[0]!;
     c.runs.redo({ runId: c.runId, identity: "owner" }, "a", "redo");
     const next = c.claim("a", "claim-2");
     const current = c.runs.recordEvidence(
@@ -776,7 +780,7 @@ describe("numeric claim gate", () => {
     const ref = c.record();
     const saved = c.runs.commitArtifact(
       c.operation,
-      [content([observed(ref)])],
+      [prepareArtifactCommit(content([observed(ref)]), [])],
       "submit",
     ).refs[0]!;
     const unregistered = { ...saved, revision: saved.revision + 1 };

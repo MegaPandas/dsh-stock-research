@@ -1,3 +1,7 @@
+import {
+  artifactCalculationIds,
+  prepareArtifactCommit,
+} from "../../src/artifacts/references.js";
 import fs from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -172,7 +176,7 @@ describe("decision finalization", () => {
       [c.draft],
       "preview",
     );
-    expect(checked.contents).toEqual([c.draft]);
+    expect(checked.artifacts.map(({ content }) => content)).toEqual([c.draft]);
     expect(checked.decisionValidation?.computedReturn).toBeCloseTo(0.2, 14);
     expect(c.store.read(c.operation.runId)).toEqual(before);
     const invalid = structuredClone(c.draft);
@@ -259,7 +263,7 @@ describe("decision finalization", () => {
     c.draft.payload.targetPrice = null;
     c.runs.commitArtifact(
       c.managerOp,
-      [c.draft],
+      [prepareArtifactCommit(c.draft, artifactCalculationIds(c.draft))],
       "old-draft",
       JSON.parse('{"version":1,"computedReturn":null,"warnings":[]}'),
     );

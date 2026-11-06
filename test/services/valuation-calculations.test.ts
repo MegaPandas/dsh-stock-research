@@ -1,3 +1,4 @@
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -238,8 +239,9 @@ it("shares calculation citation reads across one submission and observes later i
   const read = vi.spyOn(fs, "readFileSync");
   try {
     expect(
-      service.validateArtifact(f.operation, [content, content], "draft")
-        .contents,
+      service
+        .validateArtifact(f.operation, [content, content], "draft")
+        .artifacts.map(({ content }) => content),
     ).toEqual([content, content]);
     const calculationReads = read.mock.calls.filter(([path]) =>
       [first.calculationId, second.calculationId].some((id) =>
@@ -400,14 +402,17 @@ it("calculates independent amount/share scales and sensitivity, and persists imm
   f.runs.commitArtifact(
     f.operation,
     [
-      {
-        kind: "analysis",
-        title: "Synthetic analysis",
-        body: "Synthetic analysis",
-        inputRefs: [],
-        claims: [],
-        payload: {},
-      },
+      prepareArtifactCommit(
+        {
+          kind: "analysis",
+          title: "Synthetic analysis",
+          body: "Synthetic analysis",
+          inputRefs: [],
+          claims: [],
+          payload: {},
+        },
+        [],
+      ),
     ],
     "complete",
   );
@@ -989,8 +994,9 @@ it("shares one calculation read across report, citation and number checks for a 
   const catalog = vi.spyOn(f.runs, "inputCatalog");
   try {
     expect(
-      service.validateArtifact(f.operation, [artifact, artifact], "shared")
-        .contents,
+      service
+        .validateArtifact(f.operation, [artifact, artifact], "shared")
+        .artifacts.map(({ content }) => content),
     ).toEqual([artifact, artifact]);
     expect(
       read.mock.calls.filter(([path]) =>
@@ -1547,6 +1553,25 @@ it.each(["calculation", "report"] as const)(
         "commit-b",
       );
     }
+    f.reopen();
+    if (adoption === "calculation") {
+      const registered = f.runs
+        .inputCatalog(f.operation.runId)
+        .inputs.find(({ ref }) => ref.id === bCalculationId);
+      expect(registered?.calculation).toEqual({
+        taskId: "B",
+        attempt: 1,
+        dependencies: [a.calculationId],
+      });
+    } else {
+      const registered = f.runs
+        .referenceContext(f.operation.runId)
+        .artifacts.find(({ taskId }) => taskId === "B");
+      expect(registered?.dependencies).toEqual({
+        inputRefs: [],
+        calculationIds: [a.calculationId],
+      });
+    }
     f.runs.redo(
       { runId: f.operation.runId, identity: "coordinator" },
       "A",
@@ -1577,21 +1602,24 @@ it.each(["different-value", "missing-calculation"] as const)(
     const digest = f.runs.commitArtifact(
       f.operation,
       [
-        {
-          kind: "digest",
-          title: "Synthetic digest",
-          body: "Synthetic digest",
-          inputRefs: [],
-          claims: [],
-          payload: {
-            facts: [],
-            disagreements: [],
-            risks: [],
-            gaps: [],
-            numbers: [],
-            upstreamRefs: [],
+        prepareArtifactCommit(
+          {
+            kind: "digest",
+            title: "Synthetic digest",
+            body: "Synthetic digest",
+            inputRefs: [],
+            claims: [],
+            payload: {
+              facts: [],
+              disagreements: [],
+              risks: [],
+              gaps: [],
+              numbers: [],
+              upstreamRefs: [],
+            },
           },
-        },
+          [],
+        ),
       ],
       "digest",
     ).refs[0]!;

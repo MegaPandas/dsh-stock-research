@@ -12,7 +12,8 @@ const core =
   process.argv[2] === undefined
     ? "@megapandas/dsh-stock-research/core"
     : pathToFileURL(resolve(process.argv[2])).href;
-const { DataRoot, RunStore, createRunService } = await import(core);
+const { prepareArtifactCommit, DataRoot, RunStore, createRunService } =
+  await import(core);
 const samples = 5;
 const taskCounts = [1, 12, 22];
 const body = "x".repeat(1024);
@@ -161,16 +162,28 @@ for (const tasks of taskCounts) {
           },
         ];
         if (i < tasks - 1) {
-          runs.commitArtifact(operation, content, `submit-${i}`);
+          runs.commitArtifact(
+            operation,
+            content.map((content) => prepareArtifactCommit(content, [])),
+            `submit-${i}`,
+          );
           continue;
         }
         const committed = measure(() =>
-          runs.commitArtifact(operation, content, `submit-${i}`),
+          runs.commitArtifact(
+            operation,
+            content.map((content) => prepareArtifactCommit(content, [])),
+            `submit-${i}`,
+          ),
         );
         timings.commit.push(committed);
         const canonical = store.read(runId);
         const replayed = measure(() =>
-          runs.commitArtifact(operation, content, `submit-${i}`),
+          runs.commitArtifact(
+            operation,
+            content.map((content) => prepareArtifactCommit(content, [])),
+            `submit-${i}`,
+          ),
         );
         const receipt = measure(() =>
           runs.artifactForCall(operation, content, `submit-${i}`),

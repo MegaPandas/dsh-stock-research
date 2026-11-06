@@ -1,3 +1,7 @@
+import {
+  artifactCalculationIds,
+  prepareArtifactCommit,
+} from "../../src/artifacts/references.js";
 import fs from "node:fs";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -315,7 +319,7 @@ describe("stock-review through real commands, storage and AgentLoop", () => {
       );
       h.runtime.runs.commitArtifact(
         { ...claim, identity: "fixture", sessionId: null },
-        [draft],
+        [prepareArtifactCommit(draft, artifactCalculationIds(draft))],
         "draft",
       );
       const before = h.snapshot();

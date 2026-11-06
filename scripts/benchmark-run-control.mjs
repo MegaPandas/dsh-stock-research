@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
 import {
+  prepareArtifactCommit,
   DataRoot,
   createRunService,
   RunStore,
@@ -83,14 +84,17 @@ try {
         sessionId: null,
       },
       [
-        {
-          kind: "analysis",
-          title: task.id,
-          body: "x".repeat(1024),
-          inputRefs: claimed.inputRefs,
-          claims: [],
-          payload: {},
-        },
+        prepareArtifactCommit(
+          {
+            kind: "analysis",
+            title: task.id,
+            body: "x".repeat(1024),
+            inputRefs: claimed.inputRefs,
+            claims: [],
+            payload: {},
+          },
+          [],
+        ),
       ],
       `submit-${task.id}`,
     );

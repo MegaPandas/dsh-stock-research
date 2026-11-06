@@ -1,3 +1,4 @@
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -141,11 +142,15 @@ function setup(supplied = input()) {
     return claimed.taskId === "finalize"
       ? runs.finalize(
           claimed,
-          content("decision"),
-          content("report"),
+          prepareArtifactCommit(content("decision"), []),
+          prepareArtifactCommit(content("report"), []),
           "publish",
         )
-      : runs.commitArtifact(claimed, [content("analysis")], "publish");
+      : runs.commitArtifact(
+          claimed,
+          [prepareArtifactCommit(content("analysis"), [])],
+          "publish",
+        );
   };
   const execute = async (
     execution: SchedulerExecution,

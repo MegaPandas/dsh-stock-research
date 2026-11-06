@@ -1,3 +1,4 @@
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -189,7 +190,7 @@ describe("pinned replay run inputs", () => {
     );
     const output = context.runs.commitArtifact(
       operation,
-      [artifact()],
+      [prepareArtifactCommit(artifact(), [])],
       "submit",
     );
     const source = context.store.read(context.runId);
@@ -204,7 +205,7 @@ describe("pinned replay run inputs", () => {
     const target = context.store.read(runId);
     expect(runId).not.toBe(context.runId);
     expect(target).toMatchObject({
-      stateVersion: 3,
+      stateVersion: 4,
       definition: source.definition,
       scope: source.scope,
       versions: source.versions,
@@ -269,7 +270,11 @@ describe("pinned replay run inputs", () => {
     const first = context.claim("a");
     const second = context.claim("b");
     context.runs.recordEvidence(first, query, context.data, "data");
-    context.runs.commitArtifact(first, [artifact()], "submit");
+    context.runs.commitArtifact(
+      first,
+      [prepareArtifactCommit(artifact(), [])],
+      "submit",
+    );
     context.runs.recordEvidence(second, query, context.data, "data");
     const { runId } = context.replay();
     const captured = context.runs.replaySnapshot(runId);
@@ -296,7 +301,11 @@ describe("pinned replay run inputs", () => {
       [],
       "memory",
     );
-    context.runs.commitArtifact(operation, [artifact()], "submit");
+    context.runs.commitArtifact(
+      operation,
+      [prepareArtifactCommit(artifact(), [])],
+      "submit",
+    );
     context.runs.redo(context.owner, "a", "redo");
     const { runId } = context.replay();
     expect(context.runs.replaySnapshot(runId)!.tasks[0]).toEqual({
@@ -442,12 +451,20 @@ describe("pinned replay run inputs", () => {
       context.runs.recordEvidence(first, query, context.data, "data");
       if (status === "cancelled") context.runs.cancel(context.owner, "cancel");
       else {
-        context.runs.commitArtifact(first, [artifact()], "submit");
-        context.runs.commitArtifact(context.claim("b"), [artifact()], "submit");
+        context.runs.commitArtifact(
+          first,
+          [prepareArtifactCommit(artifact(), [])],
+          "submit",
+        );
+        context.runs.commitArtifact(
+          context.claim("b"),
+          [prepareArtifactCommit(artifact(), [])],
+          "submit",
+        );
         context.runs.finalize(
           context.claim("finish"),
-          artifact("decision"),
-          artifact("report"),
+          prepareArtifactCommit(artifact("decision"), []),
+          prepareArtifactCommit(artifact("report"), []),
           "finalize",
         );
       }

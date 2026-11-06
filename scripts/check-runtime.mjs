@@ -17,7 +17,10 @@ import SessionQuery from "@deepseek-ai/dsh-session-query-sqlite";
 import { SubagentRuntime } from "@deepseek-ai/dsh-subagent";
 import * as SpawnInProcess from "@deepseek-ai/dsh-subagent-spawn-in-process";
 import { ToolCallId } from "@deepseek-ai/dsh-llm";
-import { DataRoot } from "@megapandas/dsh-stock-research/core";
+import {
+  prepareArtifactCommit,
+  DataRoot,
+} from "@megapandas/dsh-stock-research/core";
 import {
   Config,
   createResearchPlugin,
@@ -171,24 +174,27 @@ try {
   runtime.runs.commitArtifact(
     { ...dataClaim, identity: "package-owner", sessionId: null },
     [
-      {
-        kind: "collection",
-        title: "固定行情夹具",
-        body: "Package capability fixture.",
-        inputRefs: [],
-        claims: [],
-        payload: {
-          snapshot: {
-            schemaVersion: 1,
-            node: "market",
-            scope,
-            packets: [],
-            failures: [],
+      prepareArtifactCommit(
+        {
+          kind: "collection",
+          title: "固定行情夹具",
+          body: "Package capability fixture.",
+          inputRefs: [],
+          claims: [],
+          payload: {
+            snapshot: {
+              schemaVersion: 1,
+              node: "market",
+              scope,
+              packets: [],
+              failures: [],
+            },
+            capturedAt: scope.cutoff,
+            capturedFrom: null,
           },
-          capturedAt: scope.cutoff,
-          capturedFrom: null,
         },
-      },
+        [],
+      ),
     ],
     "fixed-data",
   );

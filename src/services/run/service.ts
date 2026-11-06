@@ -4,11 +4,10 @@ import type {
   RunAccess,
   RunReferenceContext,
 } from "../../contracts/run-access.js";
-import { valuationDependencyIds } from "../../valuation/dependencies.js";
 import type { ValuationCalculation } from "../../contracts/valuation.js";
 import type { ValuationCalculationRegistration } from "../../contracts/runs.js";
 import type {
-  ArtifactInput,
+  ArtifactCommitInput,
   ArtifactVersion,
   DecisionDraftValidation,
 } from "../../contracts/artifacts.js";
@@ -111,6 +110,19 @@ function taskScope(operation: TaskOperation): string {
     operation.taskId,
     operation.attempt,
   ]);
+}
+
+function assertRequest(
+  previous: unknown,
+  request: unknown,
+  requestId: string,
+): void {
+  // Compare persisted JSON values; object key order is not request identity.
+  if (!isDeepStrictEqual(previous, JSON.parse(JSON.stringify(request))))
+    throw new ResearchError(
+      "REQUEST_CONFLICT",
+      `Request ${requestId} has different content.`,
+    );
 }
 function ready(run: ResearchRun, task: TaskState): boolean {
   if (
@@ -319,7 +331,7 @@ export class RunService implements RunAccess {
               };
         const request = writer.input(() => input);
         return {
-          stateVersion: 3,
+          stateVersion: 4,
           lineage,
           scope: prepared.definition.scope,
           mode: prepared.definition.mode,
@@ -530,13 +542,13 @@ export class RunService implements RunAccess {
 
   commitArtifact(
     operation: TaskOperation,
-    contents: readonly ArtifactInput[],
+    artifacts: readonly ArtifactCommitInput[],
     requestId: string,
     decisionValidation?: DecisionDraftValidation,
   ): ArtifactCommitResult {
     return this.submit(
       operation,
-      contents,
+      artifacts,
       requestId,
       false,
       decisionValidation,
@@ -556,20 +568,23 @@ export class RunService implements RunAccess {
         requestId,
       );
       if (receipt === undefined) return null;
-      const result = this.replay(
-        receipt,
-        { contents },
-        reader,
-      ) as ArtifactCommitResult;
+      const saved = reader.readContent<{ artifacts: ArtifactCommitInput[] }>(
+        receipt.request,
+      );
+      assertRequest(
+        saved.artifacts.map(({ content }) => content),
+        contents,
+        requestId,
+      );
       this.project(run, reader);
-      return result;
+      return receipt.result as ArtifactCommitResult;
     });
   }
 
   finalize(
     operation: TaskOperation,
-    decision: ArtifactInput,
-    report: ArtifactInput,
+    decision: ArtifactCommitInput,
+    report: ArtifactCommitInput,
     requestId: string,
   ): ArtifactCommitResult {
     return this.submit(operation, [decision, report], requestId, true);
@@ -989,6 +1004,7 @@ export class RunService implements RunAccess {
       ValuationCalculation,
       "kind" | "calculationId" | "runId" | "taskId" | "attempt" | "createdAt"
     >,
+    dependencies: readonly string[],
     callId: string,
   ): ValuationCalculationRegistration {
     return this.mutate<ValuationCalculationRegistration>(
@@ -996,7 +1012,7 @@ export class RunService implements RunAccess {
       taskScope(operation),
       "record_valuation_calculation",
       callId,
-      calculation,
+      { calculation, dependencies },
       (run, writer) => {
         currentAttempt(run, operation);
         const ref = writer.input((calculationId): ValuationCalculation => ({
@@ -1014,7 +1030,7 @@ export class RunService implements RunAccess {
           calculation: {
             taskId: operation.taskId,
             attempt: operation.attempt,
-            dependencies: valuationDependencyIds(calculation.request),
+            dependencies: [...dependencies],
           },
         });
         return { runId: run.runId, calculationId: ref.id };
@@ -1039,9 +1055,9 @@ export class RunService implements RunAccess {
         return null;
       }
       const saved = contents.readContent<{
-        request: ValuationCalculation["request"];
+        calculation: { request: ValuationCalculation["request"] };
       }>(receipt.request);
-      if (!isDeepStrictEqual(saved.request, request))
+      if (!isDeepStrictEqual(saved.calculation.request, request))
         throw new ResearchError(
           "REQUEST_CONFLICT",
           `Request ${callId} has different content.`,
@@ -1217,18 +1233,19 @@ export class RunService implements RunAccess {
 
   private submit(
     operation: TaskOperation,
-    contents: readonly ArtifactInput[],
+    artifacts: readonly ArtifactCommitInput[],
     requestId: string,
     finalize: boolean,
     decisionValidation?: DecisionDraftValidation,
   ): ArtifactCommitResult {
     const action = finalize ? "finalize" : "commit_artifact";
+    const contents = artifacts.map(({ content }) => content);
     return this.mutate<ArtifactCommitResult>(
       operation,
       taskScope(operation),
       action,
       requestId,
-      { contents },
+      { artifacts },
       (run, writer) => {
         const { task, attempt } = currentAttempt(run, operation);
         const definition = run.definition.tasks.find(
@@ -1266,7 +1283,7 @@ export class RunService implements RunAccess {
             "DATA_INSUFFICIENT",
             "Finalization requires an active run and all other tasks succeeded.",
           );
-        const refs = contents.map((content) => {
+        const refs = artifacts.map(({ content, dependencies }) => {
           const previous = run.artifacts.findLast(
             (artifact) =>
               artifact.taskId === task.taskId && artifact.kind === content.kind,
@@ -1308,6 +1325,7 @@ export class RunService implements RunAccess {
             taskId: task.taskId,
             attempt: attempt.number,
             createdAt: run.updatedAt,
+            dependencies,
           });
           return ref;
         });
@@ -1510,12 +1528,7 @@ export class RunService implements RunAccess {
     contents: ContentReader,
   ): RunWriteResult {
     const previous = contents.readContent(receipt.request);
-    // Compare persisted JSON values; object key order is not request identity.
-    if (!isDeepStrictEqual(previous, JSON.parse(JSON.stringify(request))))
-      throw new ResearchError(
-        "REQUEST_CONFLICT",
-        `Request ${receipt.requestId} has different content.`,
-      );
+    assertRequest(previous, request, receipt.requestId);
     return receipt.result;
   }
 

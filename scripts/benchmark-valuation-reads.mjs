@@ -11,8 +11,14 @@ const core =
   process.argv[2] === undefined
     ? "@megapandas/dsh-stock-research/core"
     : pathToFileURL(resolve(process.argv[2])).href;
-const { DataRoot, RunStore, createRunService, NumberService, ArtifactService } =
-  await import(core);
+const {
+  valuationDependencyIds,
+  DataRoot,
+  RunStore,
+  createRunService,
+  NumberService,
+  ArtifactService,
+} = await import(core);
 const directory = fs.mkdtempSync(join(tmpdir(), "dsh-valuation-read-bench-"));
 const samples = 20;
 let root;
@@ -69,35 +75,37 @@ try {
   const operation = { ...claim, identity: "worker", sessionId: null };
   const calculations = [450, 900].map((revenue, index) => {
     const value = (revenue * 0.5) / 10;
-    const registration = runs.recordValuationCalculation(
-      operation,
-      {
-        engineVersion: "2",
-        methodVersion: "synthetic",
-        currency: "USD",
-        valueDate: "2024-06-30",
-        request: {
-          methodId: "comparable_multiples",
-          purpose: "valuation",
-          amountUnit: "unit",
-          shares: { value: 10, unit: "unit" },
-          inputs: { multipleType: "ps", revenue, multiples: [0.5] },
-          assumptions: ["Synthetic revenue, multiple and shares."],
-          provenance: [
-            { path: "/inputs", kind: "assumed", basis: "Synthetic scenario." },
-            { path: "/shares", kind: "assumed", basis: "Synthetic shares." },
-          ],
-          sensitivities: [],
-        },
-        result: {
-          diagnostics: [],
-          equityValues: [revenue * 0.5],
-          perShareValues: [value],
-          shares: 10,
-          steps: [],
-        },
+    const calculation = {
+      engineVersion: "2",
+      methodVersion: "synthetic",
+      currency: "USD",
+      valueDate: "2024-06-30",
+      request: {
+        methodId: "comparable_multiples",
+        purpose: "valuation",
+        amountUnit: "unit",
+        shares: { value: 10, unit: "unit" },
+        inputs: { multipleType: "ps", revenue, multiples: [0.5] },
+        assumptions: ["Synthetic revenue, multiple and shares."],
+        provenance: [
+          { path: "/inputs", kind: "assumed", basis: "Synthetic scenario." },
+          { path: "/shares", kind: "assumed", basis: "Synthetic shares." },
+        ],
         sensitivities: [],
       },
+      result: {
+        diagnostics: [],
+        equityValues: [revenue * 0.5],
+        perShareValues: [value],
+        shares: 10,
+        steps: [],
+      },
+      sensitivities: [],
+    };
+    const registration = runs.recordValuationCalculation(
+      operation,
+      calculation,
+      valuationDependencyIds(calculation.request),
       `calculation-${index}`,
     );
     return { ...registration, value };
@@ -156,7 +164,10 @@ try {
               target.contentId,
             ),
           (checked) => {
-            assert.deepEqual(checked.contents, [target.content]);
+            assert.deepEqual(
+              checked.artifacts.map(({ content }) => content),
+              [target.content],
+            );
           },
         ],
       ]) {

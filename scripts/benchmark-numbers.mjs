@@ -275,7 +275,10 @@ try {
     const { result, ...metrics } = measure(() =>
       submitter.validateArtifact(review, pair, "review-draft"),
     );
-    assert.deepEqual(result.contents, pair);
+    assert.deepEqual(
+      result.artifacts.map(({ content }) => content),
+      pair,
+    );
     return metrics;
   });
   assert.deepEqual(store.read(runId), beforeValidation);

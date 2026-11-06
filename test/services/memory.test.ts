@@ -1,3 +1,4 @@
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -757,14 +758,17 @@ describe("MemoryService durable review history", () => {
     const artifact = c.runs.commitArtifact(
       task,
       [
-        {
-          kind: "analysis",
-          title: "Original",
-          body: "Original analysis",
-          inputRefs: [],
-          claims: [],
-          payload: {},
-        },
+        prepareArtifactCommit(
+          {
+            kind: "analysis",
+            title: "Original",
+            body: "Original analysis",
+            inputRefs: [],
+            claims: [],
+            payload: {},
+          },
+          [],
+        ),
       ],
       "submit",
     ).refs[0]!;

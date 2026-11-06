@@ -1,3 +1,4 @@
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DigestPayload } from "../../src/contracts/artifact-payloads.js";
 import type {
@@ -103,24 +104,27 @@ describe("DigestService", () => {
     const dataRef = c.runs.commitArtifact(
       { ...dataClaim, identity: c.operation.identity, sessionId: null },
       [
-        {
-          kind: "collection",
-          title: "固定数据：macro",
-          body: "Fixed collection dependency",
-          inputRefs: [],
-          claims: [],
-          payload: {
-            snapshot: {
-              schemaVersion: 1,
-              node: "macro",
-              scope: c.scope,
-              packets: [],
-              failures: [],
+        prepareArtifactCommit(
+          {
+            kind: "collection",
+            title: "固定数据：macro",
+            body: "Fixed collection dependency",
+            inputRefs: [],
+            claims: [],
+            payload: {
+              snapshot: {
+                schemaVersion: 1,
+                node: "macro",
+                scope: c.scope,
+                packets: [],
+                failures: [],
+              },
+              capturedAt: c.scope.cutoff,
+              capturedFrom: null,
             },
-            capturedAt: c.scope.cutoff,
-            capturedFrom: null,
           },
-        },
+          [],
+        ),
       ],
       "capture",
     ).refs[0]!;

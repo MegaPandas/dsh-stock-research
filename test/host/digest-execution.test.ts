@@ -1,3 +1,4 @@
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { runtimeHost } from "../fixtures/runtime-host.js";
 import { agentAnalysisReport } from "../fixtures/analysis-report.js";
@@ -57,23 +58,26 @@ it.each(["12", "8"])(
     const upstream = runtime.runs.commitArtifact(
       { ...claim, identity: "analyst", sessionId: null },
       [
-        {
-          kind: "analysis",
-          title: "Fixed source",
-          body: "Full report",
-          inputRefs: [],
-          claims: [],
-          payload: {
-            schemaVersion: 3,
-            report: agentAnalysisReport(),
-            stageHandoff: {
-              keyPoints: ["Fixed conclusion"],
-              disagreements: [],
-              risks: [],
-              openQuestions: [],
+        prepareArtifactCommit(
+          {
+            kind: "analysis",
+            title: "Fixed source",
+            body: "Full report",
+            inputRefs: [],
+            claims: [],
+            payload: {
+              schemaVersion: 3,
+              report: agentAnalysisReport(),
+              stageHandoff: {
+                keyPoints: ["Fixed conclusion"],
+                disagreements: [],
+                risks: [],
+                openQuestions: [],
+              },
             },
           },
-        },
+          [],
+        ),
       ],
       "save",
     );

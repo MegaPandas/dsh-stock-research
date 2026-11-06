@@ -1,4 +1,5 @@
 import type { ArtifactPayloads } from "../../contracts/artifact-payloads.js";
+import { prepareArtifactCommit } from "../../artifacts/references.js";
 import type { ArtifactRef, ISOTime } from "../../contracts/data.js";
 import type {
   CollectionAccess,
@@ -156,14 +157,17 @@ export class CollectionRunService {
           return this.runs.commitArtifact(
             current,
             [
-              {
-                kind: "collection",
-                title: `固定数据：${NODE_TITLES[executor.node]}`,
-                body: `${snapshot.packets.length} 张固定表，${snapshot.failures.length} 项来源诊断。`,
-                inputRefs: claim.inputRefs,
-                claims: [],
-                payload: { snapshot, capturedAt, capturedFrom },
-              },
+              prepareArtifactCommit(
+                {
+                  kind: "collection",
+                  title: `固定数据：${NODE_TITLES[executor.node]}`,
+                  body: `${snapshot.packets.length} 张固定表，${snapshot.failures.length} 项来源诊断。`,
+                  inputRefs: claim.inputRefs,
+                  claims: [],
+                  payload: { snapshot, capturedAt, capturedFrom },
+                },
+                [],
+              ),
             ],
             requestId,
           );

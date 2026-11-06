@@ -326,6 +326,7 @@ export type {
 } from "./contracts/artifact-payloads.js";
 export { parseArtifactInput } from "./artifacts/schema.js";
 export { prepareArtifactCommit } from "./artifacts/references.js";
+export { valuationDependencyIds } from "./valuation/dependencies.js";
 export {
   ArtifactService,
   ArtifactNumberError,

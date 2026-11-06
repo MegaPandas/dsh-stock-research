@@ -1,3 +1,4 @@
+import { prepareArtifactCommit } from "../../src/artifacts/references.js";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -278,7 +279,11 @@ describe("offline evidence replay", () => {
     const op = c.claim();
     const used = c.runs.recordEvidence(op, query, c.data(), "used");
     const other = c.runs.recordEvidence(op, query, c.data(20), "other");
-    c.runs.commitArtifact(op, [artifact([used])], "submit");
+    c.runs.commitArtifact(
+      op,
+      [prepareArtifactCommit(artifact([used]), [])],
+      "submit",
+    );
     const d = c.derive();
     const q = c.queries();
     const automatic = await q.service.queryForTask(d.operation, query, "auto");
@@ -299,30 +304,36 @@ describe("offline evidence replay", () => {
     const c = setup();
     const b = c.claim("b");
     const cited = c.runs.recordEvidence(b, query, c.data(), "b-data");
-    const bOutput = c.runs.commitArtifact(b, [artifact([cited])], "b-submit")
-      .refs[0]!;
+    const bOutput = c.runs.commitArtifact(
+      b,
+      [prepareArtifactCommit(artifact([cited]), [])],
+      "b-submit",
+    ).refs[0]!;
     const a = c.claim();
     c.runs.recordEvidence(a, query, c.data(20), "a-data");
     c.runs.commitArtifact(
       a,
       [
-        {
-          ...artifact(),
-          inputRefs: [bOutput],
-          claims: [
-            {
-              id: "ratio",
-              kind: "calculated",
-              value: 0,
-              unit: "ratio",
-              operation: "simple_return",
-              inputs: [
-                { kind: "artifact", artifact: bOutput, claimId: "p0" },
-                { kind: "artifact", artifact: bOutput, claimId: "p0" },
-              ],
-            },
-          ],
-        },
+        prepareArtifactCommit(
+          {
+            ...artifact(),
+            inputRefs: [bOutput],
+            claims: [
+              {
+                id: "ratio",
+                kind: "calculated",
+                value: 0,
+                unit: "ratio",
+                operation: "simple_return",
+                inputs: [
+                  { kind: "artifact", artifact: bOutput, claimId: "p0" },
+                  { kind: "artifact", artifact: bOutput, claimId: "p0" },
+                ],
+              },
+            ],
+          },
+          [],
+        ),
       ],
       "submit",
     );
@@ -345,7 +356,7 @@ describe("offline evidence replay", () => {
       assumptions: ["Fixture assumption"],
       evidence: [original],
     });
-    c.runs.commitArtifact(a, [content], "submit");
+    c.runs.commitArtifact(a, [prepareArtifactCommit(content, [])], "submit");
     const d = c.derive();
     expect(
       c.runs.readEvidence(c.runs.replayEvidence(d.operation, query, "data"))
@@ -386,7 +397,7 @@ describe("offline evidence replay", () => {
     const second = c.runs.recordEvidence(a, query, c.data(20), "second");
     const content = artifact([first, second]);
     content.claims[1]!.value = 20;
-    c.runs.commitArtifact(a, [content], "submit");
+    c.runs.commitArtifact(a, [prepareArtifactCommit(content, [])], "submit");
     const d = c.derive();
     expect(() =>
       c.runs.replayEvidence(d.operation, query, "auto"),
@@ -434,7 +445,11 @@ describe("offline evidence replay", () => {
       c.data(20),
       "current-data",
     );
-    c.runs.commitArtifact(a, [artifact([wrongScope])], "submit");
+    c.runs.commitArtifact(
+      a,
+      [prepareArtifactCommit(artifact([wrongScope]), [])],
+      "submit",
+    );
     const d = c.derive();
     expect(
       c.runs.readEvidence(c.runs.replayEvidence(d.operation, query, "data"))
@@ -478,7 +493,11 @@ describe("offline evidence replay", () => {
       c.data(),
       "second",
     );
-    c.runs.commitArtifact(a, [artifact([first, second, third])], "submit");
+    c.runs.commitArtifact(
+      a,
+      [prepareArtifactCommit(artifact([first, second, third]), [])],
+      "submit",
+    );
     const d = c.derive();
     expect(
       c.runs.readEvidence(
@@ -497,8 +516,11 @@ describe("offline evidence replay", () => {
       c.data(20),
       "irrelevant",
     );
-    const output = c.runs.commitArtifact(a, [artifact([selected])], "submit")
-      .refs[0]!;
+    const output = c.runs.commitArtifact(
+      a,
+      [prepareArtifactCommit(artifact([selected]), [])],
+      "submit",
+    ).refs[0]!;
     const d = c.derive();
     fs.unlinkSync(c.evidenceFile(irrelevant));
     fs.unlinkSync(

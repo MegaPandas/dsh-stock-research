@@ -1,5 +1,5 @@
 import type {
-  ArtifactInput,
+  ArtifactCommitInput,
   ArtifactVersion,
   DecisionDraftValidation,
 } from "./artifacts.js";
@@ -162,14 +162,14 @@ export interface RunCommands {
   ): ArtifactCommitResult | null;
   commitArtifact(
     operation: TaskOperation,
-    contents: readonly ArtifactInput[],
+    artifacts: readonly ArtifactCommitInput[],
     requestId: string,
     decisionValidation?: DecisionDraftValidation,
   ): ArtifactCommitResult;
   finalize(
     operation: TaskOperation,
-    decision: ArtifactInput,
-    report: ArtifactInput,
+    decision: ArtifactCommitInput,
+    report: ArtifactCommitInput,
     requestId: string,
   ): ArtifactCommitResult;
   claimService(
@@ -254,6 +254,7 @@ export interface RunCommands {
       ValuationCalculation,
       "kind" | "calculationId" | "runId" | "taskId" | "attempt" | "createdAt"
     >,
+    dependencies: readonly string[],
     callId: string,
   ): ValuationCalculationRegistration;
 }

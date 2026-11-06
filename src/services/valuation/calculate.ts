@@ -101,6 +101,7 @@ export function calculateValuation(
       result,
       sensitivities,
     },
+    valuationDependencyIds(request),
     callId,
   );
   // Registration has committed this calculation for the current attempt.

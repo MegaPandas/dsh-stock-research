@@ -283,7 +283,7 @@ function receipt(value: unknown): void {
 
 export function assertStoredRun(value: unknown): asserts value is ResearchRun {
   const run = object(value, "run");
-  if (run.stateVersion !== 3)
+  if (run.stateVersion !== 4)
     throw new ResearchError(
       "VERSION_UNAVAILABLE",
       `Unsupported run state version: ${String(run.stateVersion)}`,
@@ -395,6 +395,12 @@ export function assertStoredRun(value: unknown): asserts value is ResearchRun {
     string(artifact.taskId, "artifact.taskId");
     positive(artifact.attempt, "artifact.attempt");
     string(artifact.createdAt, "artifact.createdAt");
+    const dependencies = object(artifact.dependencies, "artifact.dependencies");
+    artifactRefs(dependencies.inputRefs, "artifact.dependencies.inputRefs");
+    strings(
+      dependencies.calculationIds,
+      "artifact.dependencies.calculationIds",
+    );
   }
   if (savedDefinition.stages !== undefined) {
     for (const value of array(run.stageReviews, "stageReviews")) {
