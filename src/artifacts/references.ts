@@ -5,8 +5,26 @@ import type {
   ResearchArtifactInput,
   SupportedStatement,
 } from "../contracts/artifact-payloads.js";
-import type { NumberInput } from "../contracts/artifacts.js";
+import type {
+  ArtifactCommitInput,
+  ArtifactInput,
+  NumberInput,
+} from "../contracts/artifacts.js";
 import type { ArtifactRef, SourceRef } from "../contracts/data.js";
+
+/** Calculation references come from the producer's business-content validation. */
+export function prepareArtifactCommit(
+  content: ArtifactInput,
+  calculationIds: readonly string[],
+): ArtifactCommitInput {
+  return {
+    content,
+    dependencies: {
+      inputRefs: content.inputRefs,
+      calculationIds: [...new Set(calculationIds)],
+    },
+  };
+}
 
 export function bindArtifactNumber(
   input: NumberInput,

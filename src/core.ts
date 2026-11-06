@@ -120,6 +120,8 @@ export type {
 } from "./contracts/memory-service.js";
 export { MemoryService } from "./services/memory/index.js";
 export type {
+  ArtifactCommitInput,
+  ArtifactDependencies,
   ArtifactInput,
   ArtifactVersion,
   ArtifactKind,
@@ -323,6 +325,7 @@ export type {
   SupportedStatement,
 } from "./contracts/artifact-payloads.js";
 export { parseArtifactInput } from "./artifacts/schema.js";
+export { prepareArtifactCommit } from "./artifacts/references.js";
 export {
   ArtifactService,
   ArtifactNumberError,

@@ -3,6 +3,11 @@ import { assembleAgentArtifact } from "../../src/services/agent-artifacts.js";
 import type { AgentReport } from "../../src/contracts/agent-reports.js";
 import { CN_SECURITY } from "../fixtures/market.js";
 import { parseArtifactInput } from "../../src/artifacts/schema.js";
+import {
+  artifactReferences,
+  prepareArtifactCommit,
+} from "../../src/artifacts/references.js";
+import { valuationRecord } from "../fixtures/valuation.js";
 
 const scope = {
   security: CN_SECURITY,
@@ -18,6 +23,55 @@ const context = {
   referencePrice: null,
   scope,
 };
+
+it("prepares fixed dependencies from adopted artifacts, report calculations and estimate claims", () => {
+  const ref = { runId: "run", artifactId: "digest", revision: 2 };
+  const artifact = assembleAgentArtifact(
+    "decision_draft",
+    {
+      summary: "A report mentioning unrelated-calculation is not a reference.",
+      content: {
+        thesis: [],
+        valuation: valuationRecord("2026-10-28", "CNY", true),
+        targetPrice: {
+          value: 230.4,
+          method: "Saved target-date calculation",
+          assumptions: ["Fixed synthetic inputs"],
+          calculationId: "target-calculation",
+        },
+        risks: [],
+        riskResponses: [],
+        invalidationConditions: [],
+        limitations: [],
+      },
+    },
+    { ...context, inputRefs: [ref] },
+  );
+  artifact.claims.push({
+    id: "estimate",
+    kind: "estimated",
+    calculationId: "claim-calculation",
+    value: 1,
+    unit: "CNY/share",
+    method: "Saved calculation",
+    assumptions: [],
+    evidence: [],
+  });
+  const commit = prepareArtifactCommit(
+    artifact,
+    artifactReferences(artifact).calculations,
+  );
+  expect(commit.content).toEqual(artifact);
+  expect(commit.dependencies.inputRefs).toEqual([ref]);
+  expect(commit.dependencies.calculationIds).toHaveLength(3);
+  expect(commit.dependencies.calculationIds).toEqual(
+    expect.arrayContaining([
+      "synthetic-valuation",
+      "target-calculation",
+      "claim-calculation",
+    ]),
+  );
+});
 
 it("records decision inputs at report level and leaves thesis and estimate sources unassigned", () => {
   const ref = { runId: "run", artifactId: "digest", revision: 1 };

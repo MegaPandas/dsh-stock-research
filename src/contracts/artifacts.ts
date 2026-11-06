@@ -53,6 +53,17 @@ export interface ArtifactInput {
   payload: Record<string, unknown>;
 }
 
+/** Fixed dependencies supplied by the producer after validating the business content. */
+export interface ArtifactDependencies {
+  inputRefs: ArtifactRef[];
+  calculationIds: string[];
+}
+
+export interface ArtifactCommitInput {
+  content: ArtifactInput;
+  dependencies: ArtifactDependencies;
+}
+
 export interface DecisionDraftValidation {
   version: 2;
   computedReturn: number | null;
