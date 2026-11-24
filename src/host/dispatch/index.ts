@@ -11,6 +11,7 @@ import {
 import { SessionId } from "@deepseek-ai/dsh-session";
 import type {
   SubagentActivation,
+  SubagentActivationSpec,
   SubagentResult,
 } from "@deepseek-ai/dsh-subagent";
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
@@ -113,6 +114,20 @@ function executionFailure(cause: unknown, signal: AbortSignal): TaskFailure {
             : "HOST_FAILED",
     message: cause instanceof Error ? cause.message : String(cause),
   };
+}
+
+// DSH 0.2.2-rc.2 flattened the activation request and removed drainChildren.
+function startChild(ctx: Context, spec: SubagentActivationSpec) {
+  const subagents = ctx.subagents;
+  if (typeof subagents.drainChildren === "function")
+    return subagents.startActivation(spec);
+  const { request, ...activation } = spec;
+  const modern = subagents as typeof subagents & {
+    startActivation(
+      spec: typeof activation & typeof request,
+    ): Promise<SubagentActivation>;
+  };
+  return modern.startActivation({ ...activation, ...request });
 }
 
 type DispatchRuns = Pick<
@@ -552,7 +567,7 @@ export class DispatchBridge implements ExecutionOwner {
         });
         activation = await admitChild(this.ctx, signal, () =>
           continuation === undefined
-            ? this.ctx.subagents.startActivation({
+            ? startChild(this.ctx, {
                 provider: "spawn",
                 childId,
                 label: `${claim.taskId} #${claim.attempt}`,

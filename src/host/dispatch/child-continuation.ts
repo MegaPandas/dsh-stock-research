@@ -41,13 +41,22 @@ export async function continueChild(
     throw error;
   }
   let disposal: Promise<void> | undefined;
+  async function stop() {
+    if (typeof ctx.subagents.drainChildren === "function") {
+      await ctx.subagents.drainChildren(parent, [childId]);
+    } else {
+      // The current manager settles and releases the child once cancellation clears its inbox.
+      ctx.agents.get(childId)?.cancel({ kind: "parent" });
+      await result;
+    }
+  }
   return {
     childId,
     messageId,
     result,
     dispose() {
       if (ended) return disposal ?? Promise.resolve();
-      disposal ??= ctx.subagents.drainChildren(parent, [childId]).then(
+      disposal ??= stop().then(
         () => {
           unlisten();
         },

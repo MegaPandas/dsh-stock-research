@@ -195,8 +195,6 @@ async function probe(directory, targetVersion) {
         ctx.tools.schemas(outside.agent).some((tool) => tool.name === name),
         `The installed application must expose ${name} to the current main Agent`,
       );
-    assert.equal(typeof ctx.subagents.sendMessage, "function");
-    assert.equal(typeof ctx.subagents.drainChildren, "function");
     const jobEvents = [];
     const unlisten = ctx.on("session/event", (session, event) => {
       if (session === outside.agent.session && event.type.startsWith("job/"))
@@ -252,6 +250,149 @@ async function probe(directory, targetVersion) {
       cutoff: "2026-10-26T00:00:00.000Z",
     });
     assert.ok(health.sources.every((source) => source.sourceCalls === 0));
+    const { createQuickInput } = await load(
+      "@megapandas/dsh-stock-research/application",
+    );
+    const { LlmAdapter } = await load("@deepseek-ai/dsh-llm");
+    const requests = [];
+    const resumed = Promise.withResolvers();
+    const route = { provider: "installation-fixture", model: "vendor/analyst" };
+    class FixtureAdapter extends LlmAdapter {
+      async *stream(request) {
+        requests.push(request);
+        if (requests.length > 1) {
+          resumed.resolve();
+          await new Promise((resolve) => {
+            if (request.signal.aborted) resolve();
+            else
+              request.signal.addEventListener("abort", resolve, { once: true });
+          });
+          request.signal.throwIfAborted();
+        }
+        const calls = [
+          [
+            "stock_write_report",
+            {
+              summary: "Fixture assessment.",
+              currentState: ["Fixture state."],
+              analysisModel: {
+                drivers: ["Fixture driver."],
+                mechanism: "Fixture mechanism.",
+                assumptions: [],
+                alternativeExplanations: [],
+              },
+              outlook: {
+                horizon: "Next reporting period",
+                baseCase: {
+                  conditions: ["Current conditions hold."],
+                  expectation: "Stable.",
+                },
+                alternativeCases: [
+                  {
+                    conditions: ["Conditions change."],
+                    expectation: "Reassess.",
+                  },
+                ],
+                watchPoints: ["Next disclosure."],
+              },
+              risks: [],
+              handoff: {
+                implications: ["Review the next disclosure."],
+                openQuestions: [],
+                limitations: [],
+              },
+            },
+          ],
+          [
+            "stock_write_handoff",
+            {
+              keyPoints: ["Fixture assessment."],
+              disagreements: [],
+              risks: [],
+              openQuestions: [],
+            },
+          ],
+          ["stock_submit", {}],
+        ];
+        for (const [index, [name, args]] of calls.entries()) {
+          const id = `public-fixture-${index}`;
+          const json = JSON.stringify(args);
+          yield { type: "block-start", index, blockType: "tool-call" };
+          yield {
+            type: "tool-call-delta",
+            index,
+            id,
+            name,
+            argumentsDelta: json,
+          };
+          yield {
+            type: "block-end",
+            index,
+            block: { type: "tool-call", id, name, arguments: json },
+          };
+        }
+        yield { type: "finish", reason: { kind: "tool-calls" } };
+      }
+    }
+    const releaseAdapter = ctx.llm.registerAdapter(
+      [route.provider],
+      new FixtureAdapter(),
+    );
+    try {
+      const runtime = ctx.stockResearch;
+      const input = createQuickInput(
+        health.scope,
+        runtime.policy,
+        health.sources,
+      );
+      input.inputs.push({
+        name: "stock-research:models",
+        content: { research: route },
+      });
+      const { runId } = runtime.runs.open(
+        outside.agent.id,
+        input,
+        "public-run",
+      );
+      const dispatch = await runtime.dispatch.dispatch(
+        outside.agent,
+        runId,
+        "analysis.public",
+        "public-attempt",
+        new globalThis.AbortController().signal,
+      );
+      assert.equal(
+        dispatch.status,
+        "succeeded",
+        JSON.stringify(dispatch.failure),
+      );
+      assert.ok(dispatch.sessionId);
+      assert.equal(dispatch.refs.length, 1);
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].sessionId, dispatch.sessionId);
+      assert.equal(requests[0].provider, route.provider);
+      assert.equal(requests[0].model, route.model);
+      const controller = new globalThis.AbortController();
+      const followup = runtime.dispatch.followup(
+        outside.agent,
+        runId,
+        "analysis.public",
+        "Review the fixture.",
+        "public-followup",
+        false,
+        controller.signal,
+      );
+      await Promise.race([resumed.promise, followup]);
+      controller.abort();
+      assert.equal(requests.length, 2);
+      assert.equal(requests[1].sessionId, dispatch.sessionId);
+      const cancelled = await followup;
+      assert.equal(cancelled.failure?.code, "SUBAGENT_ABORTED");
+      assert.equal(ctx.agents.get(dispatch.sessionId), undefined);
+      assert.equal(ctx.agents.get(outside.agent.id), outside.agent);
+    } finally {
+      releaseAdapter();
+    }
     const healthAgent = await ctx.stockResearch.createAgent(
       { sessionId: "installation-health", meta: { cwd: directory } },
       { kind: "ask", scope: health.scope },
@@ -489,6 +630,7 @@ async function install(requestedVersion) {
     const services = [
       "llm",
       "session",
+      "session-persistence-jsonl",
       "session-projection",
       "session-query-sqlite",
       "system-prompt",
@@ -519,6 +661,9 @@ async function install(requestedVersion) {
       ...(service === "agent-loop" ? { config: { agents: [] } } : {}),
       ...(service === "session-query-sqlite"
         ? { config: { path: ":memory:", openAt: "never" } }
+        : {}),
+      ...(service === "session-persistence-jsonl"
+        ? { config: { root: join(directory, "sessions"), compression: "none" } }
         : {}),
       ...(service === "subagent-spawn-in-process"
         ? { config: { providerName: "spawn" } }

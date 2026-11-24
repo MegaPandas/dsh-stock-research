@@ -169,7 +169,7 @@ npm run test:package
 
 `test:package` 检查构建产物与包入口。需要验证真实宿主装配时，构建后运行 `npm run test:runtime-package` 和 `npm run test:application-package`；角色准备性能可用 `npm run bench:roles` 测量，该基准不调用模型或数据源。
 
-`npm run test:install` 将构建产物打包，在临时目录安装开发依赖锁定的 DSH 版本并启动独立宿主，验证安装、插件装配、工具和设置。可用 `npm run test:install -- --dsh-version 0.2.1-rc.5` 验证旧版宿主。
+`npm run test:install` 将构建产物打包，在临时目录安装开发依赖锁定的 DSH 版本并启动独立宿主，验证插件装配、工具、设置和公开信息子代理的派工与续跑取消。用 `-- --dsh-version 0.2.2-rc.5` 验证新版子代理接口，或用 `-- --dsh-version 0.2.1-rc.5` 验证旧版宿主。
 
 从源码安装时，运行 `npm pack` 生成包含构建产物的归档，再安装到目标 profile：
 
