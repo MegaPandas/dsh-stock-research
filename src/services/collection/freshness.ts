@@ -8,8 +8,11 @@ import type {
   ISOTime,
   ResearchScope,
 } from "../../contracts/data.js";
-import { marketFreshnessMs } from "../../data/market-calendar.js";
-import { sessionEnd } from "../../data/market-session.js";
+import {
+  chinaIndexFreshnessMs,
+  marketFreshnessMs,
+} from "../../data/market-calendar.js";
+import { chinaIndexSessionEnd, sessionEnd } from "../../data/market-session.js";
 
 const DAY_MS = 86_400_000;
 const DAYS_PER_WEEK = 7;
@@ -58,6 +61,7 @@ export function collectionFreshnessMs(
 ): number {
   const data = envelope.data;
   const global = data.attributes?.calendar === "global_weekdays_utc";
+  const chinaIndex = data.attributes?.calendar === "china_exchange";
   if (envelope.dataset !== "market" && data.table !== "valuation.history")
     return envelope.ageMs;
   if (data.interval === "1wk")
@@ -79,7 +83,9 @@ export function collectionFreshnessMs(
       .slice(0, 10);
     const monthCompletedAt = global
       ? `${monthEnd}T23:59:59.999Z`
-      : sessionEnd(monthEnd, scope.security);
+      : chinaIndex
+        ? chinaIndexSessionEnd(monthEnd)
+        : sessionEnd(monthEnd, scope.security);
     const completedMonth =
       current.getUTCFullYear() * 12 +
       current.getUTCMonth() -
@@ -94,6 +100,7 @@ export function collectionFreshnessMs(
     );
   }
   if (global) return globalDailyFreshnessMs(envelope.asOf, scope.cutoff);
+  if (chinaIndex) return chinaIndexFreshnessMs(envelope.asOf, scope.cutoff);
   return marketFreshnessMs(scope.security, envelope.asOf, scope.cutoff);
 }
 

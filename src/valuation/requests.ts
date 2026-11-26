@@ -273,7 +273,11 @@ export const VALUATION_INPUT_SCHEMAS: Record<ValuationMethodId, JsonSchema> = {
           objectSchema({
             label: stringSchema,
             probability: number,
-            calculationId: stringSchema,
+            calculationId: {
+              ...stringSchema,
+              description:
+                "Single scenario common-equity residual after senior claims, with the same purpose, date, currency and share count. The scenario contributes max(0, residual) before probability weighting, under limited liability.",
+            },
           }),
         ),
       }),

@@ -125,6 +125,9 @@ export class CollectionCache {
           task.dataset,
           this.options.freshness,
         ),
+        ...(task.sourceParameters === undefined
+          ? {}
+          : { source: task.sourceParameters }),
         ...(window === undefined ? {} : { cacheWindow: "cn-segment-v1" }),
       },
       adapterVersion: COLLECTION_VERSION,

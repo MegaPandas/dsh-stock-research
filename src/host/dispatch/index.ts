@@ -188,8 +188,9 @@ export class DispatchBridge implements ExecutionOwner {
         !receipt.settled &&
         targets.some(({ taskId }) => receipt.taskId === taskId),
     );
+    // Follow-up callers own their results. Admission rechecks canonical state.
     if (continuations.length > 0)
-      await Promise.all(continuations.map(({ result }) => result));
+      await Promise.allSettled(continuations.map(({ result }) => result));
     this.#admit(signal);
     return this.control.admitScheduled(runId, targets, signal, () => {
       this.#admit(signal);
@@ -361,10 +362,11 @@ export class DispatchBridge implements ExecutionOwner {
           "Follow-up requires this host's latest settled successful role session and its original parent.",
         );
       const operation = { runId, identity: parent.id };
+      const redoRequestId = JSON.stringify(["followup-redo", requestId]);
       await this.control.redo(
         operation,
         taskId,
-        JSON.stringify(["followup-redo", requestId]),
+        redoRequestId,
         message,
         message,
       );
@@ -377,7 +379,7 @@ export class DispatchBridge implements ExecutionOwner {
           JSON.stringify(["followup", requestId]),
           signal,
           background,
-          { session, resumeSearch },
+          { session, resumeSearch, redoRequestId },
         ),
       );
     }).finally(() => {
@@ -412,12 +414,19 @@ export class DispatchBridge implements ExecutionOwner {
     continuation?: {
       session: RoleSession;
       resumeSearch: boolean;
+      redoRequestId: string;
     },
   ): Promise<DispatchResult> {
     const context = this.runs.dispatchForCall(
       { runId, identity: parent.id },
       taskId,
       dispatchClaimRequestId(requestId),
+      continuation === undefined
+        ? undefined
+        : {
+            attempt: continuation.session.attempt,
+            redoRequestId: continuation.redoRequestId,
+          },
     );
     const key = attemptKey(runId, context.claim);
     const existing = this.#active.get(key);

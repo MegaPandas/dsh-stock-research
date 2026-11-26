@@ -1,5 +1,5 @@
-import type { ISOTime, Security } from "../contracts/data.js";
-import { sessionEnd } from "./market-session.js";
+import type { ISOTime, LocalDate, Security } from "../contracts/data.js";
+import { chinaIndexSessionEnd, sessionEnd } from "./market-session.js";
 
 const DAY_MS = 86_400_000;
 // Exchange notices and exceptional closures are linked in docs/market-sources.md.
@@ -95,6 +95,16 @@ const HOLIDAYS = {
     "2026-09-07",
     "2026-11-26",
     "2026-12-25",
+    "2027-01-01",
+    "2027-01-18",
+    "2027-02-15",
+    "2027-03-26",
+    "2027-05-31",
+    "2027-06-18",
+    "2027-07-05",
+    "2027-09-06",
+    "2027-11-25",
+    "2027-12-24",
   ]),
 };
 
@@ -104,12 +114,27 @@ export function marketFreshnessMs(
   asOf: ISOTime,
   cutoff: ISOTime,
 ): number {
+  return exchangeFreshnessMs(security.market, asOf, cutoff, (date) =>
+    sessionEnd(date, security),
+  );
+}
+
+export function chinaIndexFreshnessMs(asOf: ISOTime, cutoff: ISOTime): number {
+  return exchangeFreshnessMs("CN", asOf, cutoff, chinaIndexSessionEnd);
+}
+
+function exchangeFreshnessMs(
+  market: Security["market"],
+  asOf: ISOTime,
+  cutoff: ISOTime,
+  close: (date: LocalDate) => ISOTime,
+): number {
   let sessions = 0;
-  const cutoffMs = Date.parse(cutoff);
+  const cutoffDay = Date.parse(cutoff.slice(0, 10));
   // CN and US daily session ends retain their exchange date in UTC.
   for (
-    let timestamp = Date.parse(`${asOf.slice(0, 10)}T00:00:00.000Z`) + DAY_MS;
-    timestamp <= cutoffMs;
+    let timestamp = Date.parse(asOf.slice(0, 10)) + DAY_MS;
+    timestamp <= cutoffDay;
     timestamp += DAY_MS
   ) {
     const day = new Date(timestamp);
@@ -118,8 +143,9 @@ export function marketFreshnessMs(
     if (
       weekday !== 0 &&
       weekday !== 6 &&
-      !HOLIDAYS[security.market].has(date) &&
-      sessionEnd(date, security) <= cutoff
+      !HOLIDAYS[market].has(date) &&
+      // Only the cutoff date can contain an unfinished session.
+      (timestamp < cutoffDay || close(date) <= cutoff)
     )
       sessions++;
   }

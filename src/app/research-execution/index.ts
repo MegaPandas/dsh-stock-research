@@ -344,11 +344,12 @@ export class ResearchExecutions {
   }
 
   #error(research: ResearchExecution, job: JobHandle, cause: unknown): void {
-    research.errors.push(cause);
-    research.terminal = true;
-    research.deliverySettled = false;
-    for (const operation of research.operations.values())
-      operation.controller.abort(cause);
+    if (
+      job.id === research.job.id ||
+      !(cause instanceof ResearchError) ||
+      (cause.code !== "STALE_ATTEMPT" && cause.code !== "TASK_NOT_READY")
+    )
+      this.#fail(research, cause);
     const detail = failureDetail(cause);
     try {
       appendResearchRecord(job, {
@@ -356,14 +357,22 @@ export class ResearchExecutions {
         text: detail,
       });
     } catch (error) {
-      research.errors.push(error);
+      this.#fail(research, error);
     }
     try {
       this.ports.onError(research.owner, { jobId: job.id }, detail);
     } catch (error) {
-      research.errors.push(error);
+      this.#fail(research, error);
       research.deliverySettled = true;
     }
+  }
+
+  #fail(research: ResearchExecution, cause: unknown): void {
+    research.errors.push(cause);
+    research.terminal = true;
+    research.deliverySettled = false;
+    for (const operation of research.operations.values())
+      operation.controller.abort(cause);
   }
 
   #publish(research: ResearchExecution, supplied?: RunView): void {

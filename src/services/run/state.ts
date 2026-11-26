@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { ResearchError } from "../../contracts/errors.js";
-import type { ResearchRun } from "../../contracts/runs.js";
+import { RUN_STATE_VERSION, type ResearchRun } from "../../contracts/runs.js";
 import type { RunDefinition } from "../../contracts/workflow.js";
 import { validateRunDefinition } from "../definition.js";
 import { ARTIFACT_KINDS } from "../../contracts/artifacts.js";
@@ -21,7 +21,7 @@ function array(value: unknown, field: string): unknown[] {
   if (!Array.isArray(value)) invalid(field);
   return value;
 }
-function string(value: unknown, field: string): void {
+function string(value: unknown, field: string): asserts value is string {
   if (typeof value !== "string") invalid(field);
 }
 function nullableString(value: unknown, field: string): void {
@@ -161,6 +161,8 @@ function definition(value: unknown): RunDefinition {
 function attempt(value: unknown): void {
   const attempt = object(value, "attempt");
   positive(attempt.number, "attempt.number");
+  if (attempt.continuedFrom !== undefined)
+    positive(attempt.continuedFrom, "attempt.continuedFrom");
   oneOf(
     attempt.status,
     ["running", "succeeded", "failed", "invalidated", "cancelled"],
@@ -283,7 +285,7 @@ function receipt(value: unknown): void {
 
 export function assertStoredRun(value: unknown): asserts value is ResearchRun {
   const run = object(value, "run");
-  if (run.stateVersion !== 4)
+  if (run.stateVersion !== RUN_STATE_VERSION)
     throw new ResearchError(
       "VERSION_UNAVAILABLE",
       `Unsupported run state version: ${String(run.stateVersion)}`,
@@ -349,8 +351,25 @@ export function assertStoredRun(value: unknown): asserts value is ResearchRun {
     for (let index = 0; index < attempts.length; index++) {
       const value = attempts[index];
       attempt(value);
-      if (object(value, "attempt").number !== index + 1)
+      const recorded = object(value, "attempt");
+      if (recorded.number !== index + 1)
         invalid("attempt numbers must follow their recorded order");
+      if (recorded.continuedFrom !== undefined) {
+        if (index === 0 || recorded.continuedFrom !== index)
+          invalid("continued attempt must follow its predecessor");
+        const previous = object(
+          attempts[index - 1],
+          "continuation predecessor",
+        );
+        if (
+          previous.status !== "invalidated" ||
+          array(previous.outputRefs, "continuation predecessor outputs")
+            .length === 0
+        )
+          invalid(
+            "continued attempt requires a previously published predecessor",
+          );
+      }
     }
     artifactRefs(task.outputRefs, "task.outputRefs");
     if (task.cancellationId !== undefined) {
@@ -388,6 +407,15 @@ export function assertStoredRun(value: unknown): asserts value is ResearchRun {
       invalid("unfinished attempt has no running task");
   }
   if (taskIds.size !== 0) invalid("missing task state");
+  const evidenceIds = new Set<string>();
+  for (const entry of array(run.evidence, "evidence")) {
+    const evidence = object(entry, "evidence entry");
+    string(evidence.evidenceId, "evidence entry.evidenceId");
+    string(evidence.taskId, "evidence entry.taskId");
+    positive(evidence.attempt, "evidence entry.attempt");
+    string(evidence.callId, "evidence entry.callId");
+    evidenceIds.add(evidence.evidenceId);
+  }
   for (const value of array(run.artifacts, "artifacts")) {
     const artifact = object(value, "artifact");
     artifactRef(artifact.ref, "artifact.ref");
@@ -401,6 +429,16 @@ export function assertStoredRun(value: unknown): asserts value is ResearchRun {
       dependencies.calculationIds,
       "artifact.dependencies.calculationIds",
     );
+    for (const value of array(
+      dependencies.evidenceRefs,
+      "artifact.dependencies.evidenceRefs",
+    )) {
+      const ref = object(value, "artifact dependency evidence");
+      string(ref.runId, "artifact dependency evidence.runId");
+      string(ref.evidenceId, "artifact dependency evidence.evidenceId");
+      if (ref.runId === run.runId && !evidenceIds.has(ref.evidenceId))
+        invalid("artifact dependency refers to unregistered local evidence");
+    }
   }
   if (savedDefinition.stages !== undefined) {
     for (const value of array(run.stageReviews, "stageReviews")) {
@@ -414,13 +452,6 @@ export function assertStoredRun(value: unknown): asserts value is ResearchRun {
     }
   } else if (run.stageReviews !== undefined)
     invalid("stage reviews require a staged definition");
-  for (const entry of array(run.evidence, "evidence")) {
-    const evidence = object(entry, "evidence entry");
-    string(evidence.evidenceId, "evidence entry.evidenceId");
-    string(evidence.taskId, "evidence entry.taskId");
-    positive(evidence.attempt, "evidence entry.attempt");
-    string(evidence.callId, "evidence entry.callId");
-  }
   let openReceipts = 0;
   for (const value of array(run.receipts, "receipts")) {
     receipt(value);

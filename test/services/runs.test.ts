@@ -182,7 +182,7 @@ describe("run service transactions", () => {
     const { runId } = service.open("coordinator", supplied, "open");
     const state = store.read(runId);
     expect(state).toMatchObject({
-      stateVersion: 4,
+      stateVersion: 5,
       lineage: null,
       status: "active",
       scope: supplied.definition.scope,

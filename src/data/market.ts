@@ -33,7 +33,7 @@ export function marketCapability(
     interval: "1d",
     currency: market === "US" ? "USD" : "CNY",
     adjustment: market === "US" ? "split_adjusted" : "unadjusted",
-    dates: SESSION_DATES,
+    dates: SESSION_DATES[market],
     historicalVersions: false,
     ...DAILY_BAR_VERSIONS,
   };

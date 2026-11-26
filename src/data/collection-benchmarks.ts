@@ -8,6 +8,7 @@ import type { ResearchScope } from "../contracts/data.js";
 import { ResearchError } from "../contracts/errors.js";
 import { collectedEnvelope, collectedNumber } from "./collection-utils.js";
 import type { HttpClient } from "./http.js";
+import { chinaIndexSessionEnd } from "./market-session.js";
 import {
   EASTMONEY_KLINE_ENDPOINT,
   eastmoneyKlines,
@@ -198,7 +199,7 @@ function periodEnd(date: string, window: Window): string {
 }
 function closeTime(date: string, asset: Benchmark): string {
   return asset.calendar === "china_exchange"
-    ? `${date}T07:00:00.000Z`
+    ? chinaIndexSessionEnd(date)
     : `${date}T23:59:59.999Z`;
 }
 function bounds(scope: ResearchScope, asset: Benchmark, window: Window) {

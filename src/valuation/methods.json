@@ -1,5 +1,5 @@
 {
-  "version": "5",
+  "version": "6",
   "reviewedAt": "2026-10-29",
   "language": "en",
   "purpose": "Valuation method reference for research roles. Use research data for current parameters and tool schemas for execution and report submission.",
@@ -285,7 +285,7 @@
       "name": "Probability-weighted scenarios and R&D risk-adjusted NPV",
       "valueObject": "explicitly_selected_project_or_claim",
       "formulas": [
-        "V0=sum(s, p_s*V_s0) for mutually exclusive exhaustive scenarios on the same value and date basis",
+        "E_common=sum(s, p_s*max(0, E_residual_s)) for mutually exclusive exhaustive scenarios on the same value and date basis",
         "rNPV=sum(t, sum(s, P(state_s_at_t)*CF_s_t)/DF_t(r)) for an expected-cash-flow model"
       ],
       "requiredInputs": [
@@ -310,7 +310,8 @@
         "Current committed expenditure has occurrence probability 1",
         "Multiply path-conditional probabilities only when their definitions align",
         "Model dependencies between correlated projects",
-        "Allocate common-equity proceeds within each scenario before taking expectations"
+        "Model senior claims and financing within each scenario, then take the nonnegative proceeds of limited-liability common shares before weighting",
+        "Keep signed equity residuals for solvency analysis and keep project cash flows signed"
       ],
       "sourceIds": ["DY09", "DD09", "WIPO", "GS20"]
     },

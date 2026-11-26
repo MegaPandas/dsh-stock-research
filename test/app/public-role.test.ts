@@ -56,9 +56,17 @@ async function setup(
       respond ??
       async function* (request) {
         if (!request.messages.some((message) => message.role === "tool")) {
+          const saved = initialInput<{
+            context: {
+              publicSearch: { savedSearches: { evidenceId: string }[] };
+            };
+          }>(request).context.publicSearch.savedSearches[0];
           yield* toolCall(
             "stock_search_public",
-            { query: "EXAMPLE product deliveries" },
+            {
+              query: "EXAMPLE product deliveries",
+              ...(saved === undefined ? {} : { evidenceId: saved.evidenceId }),
+            },
             "public-search",
           );
         } else if (
@@ -445,6 +453,7 @@ describe("public research analyst", () => {
       ).context.publicSearch.savedSearches,
     ).toEqual([
       expect.objectContaining({
+        evidenceId: expect.any(String),
         query: "EXAMPLE product deliveries",
         resultCount: 9,
       }),

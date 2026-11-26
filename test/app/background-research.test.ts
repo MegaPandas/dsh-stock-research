@@ -345,6 +345,38 @@ it("keeps the main Agent interactive, stops only a selected branch, and claims r
   expect(isApplicationBusy(h.runtime)).toBe(false);
 });
 
+it("fails a premature revision without stopping the background research", async () => {
+  const pause = gate<GenerateOptions>();
+  const model = workflowModel({ pauseFundamentals: pause });
+  const h = await quickHost(model.respond);
+  cleanups.push(h.close, () => pause.released.resolve());
+  const root = await start(h);
+  const request = await pause.started.promise;
+  const { runId } = await read(h, root);
+  const revision = await call(h, "stock_followup_task", {
+    runId,
+    taskId: "analysis.fundamentals",
+    message: "Recheck the report once it is ready.",
+    requestId: "premature-revision",
+    resumeSearch: false,
+  });
+  expect(revision.isError).toBe(false);
+  expect(
+    await settledJob(h, revision.value as unknown as ResearchHandle),
+  ).toMatchObject({
+    status: "failed",
+    detail: expect.stringContaining("latest settled successful role session"),
+  });
+  expect(request.signal?.aborted).toBe(false);
+  expect((await read(h, root)).job.status).toBe("running");
+  pause.released.resolve();
+  expect(await h.waitForResearchCompletion()).toMatchObject({
+    kind: "success",
+  });
+  expect((await settledJob(h, root)).status).toBe("completed");
+  expect(h.ctx.agents.list()).toEqual([h.outside.agent]);
+});
+
 it("returns a background revision handle and reserves the original child session against automatic dispatch", async () => {
   const revised = gate<GenerateOptions>();
   const model = workflowModel();

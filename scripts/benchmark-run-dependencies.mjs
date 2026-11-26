@@ -43,6 +43,42 @@ const scope = {
   date: "2024-01-02",
   cutoff: "2024-01-02T21:00:00.000Z",
 };
+const observation = {
+  envelope: {
+    dataset: "market",
+    data: {
+      currency: "USD",
+      adjustment: "split_adjusted",
+      bars: [
+        {
+          date: scope.date,
+          asOf: scope.cutoff,
+          availableAt: scope.cutoff,
+          sessionComplete: true,
+          open: 100,
+          high: 101,
+          low: 99,
+          close: 100,
+          volume: 1000,
+        },
+      ],
+    },
+    asOf: scope.cutoff,
+    availableAt: scope.cutoff,
+    retrievedAt: scope.cutoff,
+    cutoff: scope.cutoff,
+    ageMs: 0,
+    stale: false,
+    historicalKnowledge: "verified",
+    source: {
+      provider: "fixture",
+      url: "https://example.invalid/market",
+      adapterVersion: "1",
+      normalizationVersion: "1",
+    },
+  },
+  candidates: [],
+};
 
 function measure(action) {
   const original = fs.readFileSync;
@@ -129,6 +165,8 @@ function normalizer(run) {
     identifiers.set(input.ref.id, `input:${input.name}`);
   for (const artifact of run.artifacts)
     identifiers.set(artifact.ref.artifactId, `artifact:${artifact.taskId}`);
+  for (const evidence of run.evidence)
+    identifiers.set(evidence.evidenceId, `evidence:${evidence.taskId}`);
   function normalize(value) {
     if (typeof value === "string") {
       for (const [id, label] of identifiers)
@@ -248,6 +286,7 @@ function trial(version, bodyBytes, control) {
     );
     const manifestPath = join(runDirectory, "manifest.json");
     const refs = new Map();
+    const observations = new Map();
     const expectedContents = new Map();
     let committed;
     // Prepare the independent branch before the measured final chain submission.
@@ -263,19 +302,41 @@ function trial(version, bodyBytes, control) {
         identity: "benchmark-worker",
         sessionId: null,
       };
+      if (i >= 0 && i % 2 === 1)
+        observations.set(
+          taskId,
+          runs.recordEvidence(
+            operation,
+            { dataset: "market", provider: "fixture", parameters: {} },
+            observation,
+            "market",
+          ),
+        );
+      const adopted = observations.get(chainIds[i - 1]);
       const content = {
         kind: "analysis",
         title: `Analysis ${taskId}`,
         body,
         inputRefs: i > 0 && i % 2 === 0 ? [refs.get(chainIds[i - 1])] : [],
-        claims: [],
+        claims:
+          adopted === undefined
+            ? []
+            : [
+                {
+                  id: "close",
+                  kind: "observed",
+                  value: 100,
+                  unit: "USD/share",
+                  source: { ...adopted, selector: "/data/bars/0/close" },
+                },
+              ],
         payload: {},
       };
       expectedContents.set(taskId, content);
       const commit = () =>
         runs.commitArtifact(
           operation,
-          version === "baseline"
+          core.prepareArtifactCommit === undefined
             ? [content]
             : [core.prepareArtifactCommit(content, [])],
           `submit-${taskId}`,

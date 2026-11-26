@@ -17,6 +17,7 @@ export interface NumberChecker {
 export interface NumberCheckContext {
   references: RunReferenceContext;
   readCalculation: (id: string) => ValuationCalculation;
+  readSavedCalculation: (id: string) => ValuationCalculation;
 }
 
 export type NumberTarget =

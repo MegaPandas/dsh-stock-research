@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import console from "node:console";
 import {
+  closeSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -15,10 +17,9 @@ import { dirname, join, sep } from "node:path";
 import process from "node:process";
 import vm from "node:vm";
 import { fileURLToPath, pathToFileURL, URL } from "node:url";
-import { parseArgs, promisify } from "node:util";
+import { parseArgs } from "node:util";
 import { satisfies, valid } from "semver";
 
-const execute = promisify(execFile);
 const success = "Independent archive installation: accepted.";
 const commands = [
   "stock-ask",
@@ -560,7 +561,20 @@ async function probe(directory, targetVersion) {
   console.log(success);
 }
 
-async function install(requestedVersion) {
+function captureOutput(command, args, options, path) {
+  const stdout = openSync(path, "w");
+  try {
+    execFileSync(command, args, {
+      ...options,
+      stdio: ["ignore", stdout, "inherit"],
+    });
+  } finally {
+    closeSync(stdout);
+  }
+  return readFileSync(path, "utf8");
+}
+
+function install(requestedVersion) {
   const project = dirname(dirname(fileURLToPath(import.meta.url)));
   const manifest = JSON.parse(
     readFileSync(join(project, "package.json"), "utf8"),
@@ -581,15 +595,16 @@ async function install(requestedVersion) {
   mkdirSync(host);
   try {
     console.log("Packing the frozen build for an independent host.");
-    const packed = await execute(
+    const packed = captureOutput(
       "npm",
       ["pack", "--json", "--ignore-scripts", "--pack-destination", directory],
       {
         cwd: project,
         timeout: 30_000,
       },
+      join(directory, "pack.json"),
     );
-    const archive = JSON.parse(packed.stdout)[manifest.name];
+    const archive = JSON.parse(packed)[manifest.name];
     assert.ok(archive.files.some((file) => file.path === "cordis.patch.yml"));
     assert.ok(
       archive.files.every(
@@ -689,12 +704,12 @@ async function install(requestedVersion) {
     const installExecution = {
       cwd: host,
       timeout: 180_000,
-      maxBuffer: 2_000_000,
+      stdio: "inherit",
     };
     console.log(
       `Installing DSH ${targetVersion}; package lifecycle scripts are disabled.`,
     );
-    await execute("npm", ["install", ...installOptions], installExecution);
+    execFileSync("npm", ["install", ...installOptions], installExecution);
     const hostRequire = createRequire(
       join(host, "node_modules/@deepseek-ai/dsh/package.json"),
     );
@@ -703,7 +718,7 @@ async function install(requestedVersion) {
       .filter((name) => !name.startsWith("@deepseek-ai/dsh-"))
       .map((name) => `${name}@${hostRequire(`${name}/package.json`).version}`);
     console.log("Installing the archive into the prepared host.");
-    await execute(
+    execFileSync(
       "npm",
       ["install", filename, ...frameworkDependencies, ...installOptions],
       installExecution,
@@ -716,24 +731,24 @@ async function install(requestedVersion) {
       probeScript,
       readFileSync(fileURLToPath(import.meta.url), "utf8"),
     );
-    const result = await execute(
+    const result = captureOutput(
       process.execPath,
       [probeScript, "--probe", host, targetVersion],
       {
         cwd: host,
         timeout: 30_000,
-        maxBuffer: 2_000_000,
         env: {
           PATH: process.env.PATH,
           DSH_HOME: join(directory, "home"),
         },
       },
+      join(directory, "probe.log"),
     );
     assert.ok(
-      result.stdout.includes(success),
+      result.includes(success),
       "The host must complete its assertions and shutdown.",
     );
-    console.log(result.stdout.trim());
+    console.log(result.trim());
     console.log(
       `Archive files: ${archive.files.length}; unpacked bytes: ${archive.unpackedSize}.`,
     );
@@ -748,5 +763,5 @@ else {
   const { values } = parseArgs({
     options: { "dsh-version": { type: "string" } },
   });
-  await install(values["dsh-version"]);
+  install(values["dsh-version"]);
 }

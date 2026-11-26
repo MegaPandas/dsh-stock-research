@@ -10,11 +10,15 @@ import {
 
 export interface RunReadOperations {
   readRun(runId: string, caller: ResearchCaller): RunView;
+  readRunWithReports(
+    runId: string,
+    caller: ResearchCaller,
+  ): ReturnType<RunReader["readRunWithReports"]>;
   readArtifact(ref: ArtifactRef, caller: ResearchCaller): ArtifactVersion;
 }
 
 export function createRunReadOperations(
-  runs: Pick<RunReader, "view" | "readArtifact">,
+  runs: Pick<RunReader, "view" | "readRunWithReports" | "readArtifact">,
   bindings: SessionBindings,
 ): RunReadOperations {
   return {
@@ -23,6 +27,12 @@ export function createRunReadOperations(
       const bound = bindings.require(caller.agent);
       authorizeRun(bound.binding, runId);
       return runs.view({ runId });
+    },
+    readRunWithReports(runId, caller) {
+      caller.signal.throwIfAborted();
+      const bound = bindings.require(caller.agent);
+      authorizeRun(bound.binding, runId);
+      return runs.readRunWithReports(runId);
     },
     readArtifact(ref, caller) {
       caller.signal.throwIfAborted();

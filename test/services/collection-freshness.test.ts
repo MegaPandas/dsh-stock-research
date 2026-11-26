@@ -128,6 +128,52 @@ describe("collection freshness budgets", () => {
   });
 
   it.each([
+    ["1d", "2026-10-26", "2026-10-27"],
+    ["1mo", "2026-10-31", "2026-11-30"],
+  ] as const)(
+    "rebases a China index %s at the index close before the stock's after-hours close",
+    async (interval, observed, date) => {
+      const frame = packet(interval, `${observed}T07:00:00.000Z`);
+      frame.data.attributes = { calendar: "china_exchange" };
+      const cache = new SqliteCache({ path: ":memory:", maxEntries: 1 });
+      const collection = new CollectionService(() => [], cache, {
+        enabledSources: [],
+        freshness: { market: 0, fundamentals: 0, macro: 0 },
+        ttl: { market: 0, fundamentals: 0, macro: 0, research: 0 },
+      });
+      const snapshot: CollectionSnapshot = {
+        schemaVersion: 1,
+        scope: { ...scope, date },
+        packets: [{ id: "benchmark.shanghai", envelope: frame }],
+        failures: [],
+      };
+      try {
+        collection.finalizeScope(snapshot, {
+          ...scope,
+          date,
+          cutoff: `${date}T06:59:59.999Z`,
+        });
+        expect(frame.stale).toBe(false);
+        collection.finalizeScope(snapshot, {
+          ...scope,
+          date,
+          cutoff: `${date}T07:00:00.000Z`,
+        });
+        expect(frame.stale).toBe(true);
+        expect(frame.gaps).toContainEqual(
+          expect.objectContaining({ code: "stale", field: "/data/rows" }),
+        );
+      } finally {
+        try {
+          await collection.close();
+        } finally {
+          cache.close();
+        }
+      }
+    },
+  );
+
+  it.each([
     ["2026-10-19", "2026-10-29", 8],
     ["2026-10-20", "2026-10-30", 8],
     ["2026-10-21", "2026-10-31", 7],

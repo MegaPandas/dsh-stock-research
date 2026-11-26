@@ -26,6 +26,7 @@ export interface ReplayTaskSnapshot {
   attempt: number | null;
   outputRefs: ArtifactRef[];
   evidenceRefs: SourceRef[];
+  continuedEvidenceRefs?: SourceRef[];
   memoryRefs: ContentRef[];
   instructionRef: ContentRef | null;
 }

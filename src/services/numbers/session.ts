@@ -58,11 +58,7 @@ interface ResolvedNumber {
 
 export type NumberReads = Pick<
   RunReader,
-  | "referenceContext"
-  | "readArtifact"
-  | "readEvidence"
-  | "inputCatalog"
-  | "readInput"
+  "referenceContext" | "readArtifact" | "readEvidence" | "readInput"
 >;
 
 /** Own fixed reads for one synchronous group; each target keeps its local calculation state. */
@@ -74,6 +70,7 @@ export class NumberCheckSession {
     RegisteredEvidenceRecord<EvidenceData>
   >();
   private readonly readCalculation: (id: string) => ValuationCalculation;
+  private readonly readSavedCalculation: (id: string) => ValuationCalculation;
 
   constructor(
     private readonly runs: NumberReads,
@@ -81,9 +78,14 @@ export class NumberCheckSession {
     context?: NumberCheckContext,
   ) {
     this.context = context?.references ?? runs.referenceContext(runId);
-    this.readCalculation =
-      context?.readCalculation ??
-      createValuationReader(runs, runId, this.context).read;
+    if (context === undefined) {
+      const reader = createValuationReader(runs, runId, this.context);
+      this.readCalculation = reader.read;
+      this.readSavedCalculation = reader.readSaved;
+    } else {
+      this.readCalculation = context.readCalculation;
+      this.readSavedCalculation = context.readSavedCalculation;
+    }
   }
 
   check(captured: NumberTarget): NumberCheck {
@@ -248,7 +250,10 @@ export class NumberCheckSession {
           };
         } else if (claim.kind === "estimated") {
           if (claim.calculationId !== undefined) {
-            const calculation = this.readCalculation(claim.calculationId);
+            const calculation =
+              captured.kind === "artifact"
+                ? this.readSavedCalculation(claim.calculationId)
+                : this.readCalculation(claim.calculationId);
             if (
               calculation.result.perShareValues.length !== 1 ||
               calculation.result.perShareValues[0] !== claim.value ||

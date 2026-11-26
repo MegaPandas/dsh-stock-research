@@ -20,7 +20,7 @@ function fixture() {
     runId: "run-one",
     revision: 3,
     contents: [],
-    stateVersion: 4,
+    stateVersion: 5,
     lineage: null,
     scope,
     mode: "quick",
@@ -71,7 +71,7 @@ function fixture() {
         taskId: "analysis",
         attempt: 1,
         createdAt: "2024-01-02T21:02:00.000Z",
-        dependencies: { inputRefs: [], calculationIds: [] },
+        dependencies: { inputRefs: [], calculationIds: [], evidenceRefs: [] },
       },
     ],
     evidence: [],
@@ -216,10 +216,18 @@ function taskDataFixture() {
 describe("stored run restoration boundary", () => {
   it.each([
     undefined,
-    { inputRefs: [], calculationIds: null },
+    { inputRefs: [], calculationIds: null, evidenceRefs: [] },
+    { inputRefs: [], calculationIds: [] },
+    { inputRefs: [], calculationIds: [], evidenceRefs: [null] },
+    {
+      inputRefs: [],
+      calculationIds: [],
+      evidenceRefs: [{ runId: "run-one", evidenceId: "unregistered" }],
+    },
     {
       inputRefs: [{ runId: "run-one", artifactId: "source", revision: 0 }],
       calculationIds: [],
+      evidenceRefs: [],
     },
   ])(
     "rejects missing or malformed artifact dependency metadata: %j",
@@ -290,7 +298,7 @@ describe("stored run restoration boundary", () => {
     expect(assertStoredRun(value)).toBeUndefined();
   });
 
-  it.each([1, 2, 3])(
+  it.each([1, 2, 3, 4])(
     "rejects prior business version %i without implicitly upgrading it",
     (version) => {
       const value: Partial<ReturnType<typeof fixture>> = {

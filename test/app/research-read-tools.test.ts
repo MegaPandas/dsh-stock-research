@@ -1,4 +1,5 @@
 import type { Agent } from "@deepseek-ai/dsh-agent";
+import fs from "node:fs";
 import type { ToolRunContext } from "@deepseek-ai/dsh-tools";
 import { afterEach, expect, it, vi } from "vitest";
 import { createResearchReadTools } from "../../src/app/research-read-tools.js";
@@ -45,7 +46,13 @@ function setup() {
 it("presents model-facing status and business reports without duplicating run metadata", async () => {
   const f = setup();
   const view = f.runs.view(f.operation);
+  const read = vi.spyOn(fs, "readFileSync");
   const result = await f.call("stock_read_run", { runId: f.operation.runId });
+  const paths = read.mock.calls.map(([path]) => String(path));
+  read.mockRestore();
+  expect(paths.filter((path) => path.endsWith("/manifest.json"))).toHaveLength(
+    1,
+  );
   expect(result).toEqual({
     kind: "run_view",
     view: {
@@ -234,7 +241,7 @@ it("rejects run and artifact reads outside the coordinator binding", async () =>
 
 it("validates closed arguments and references before reading storage", async () => {
   const f = setup();
-  const view = vi.spyOn(f.runs, "view");
+  const view = vi.spyOn(f.runs, "readRunWithReports");
   const read = vi.spyOn(f.runs, "readArtifact");
   for (const [name, value] of [
     ["stock_read_run", { runId: f.operation.runId, cutoff: f.scope.cutoff }],

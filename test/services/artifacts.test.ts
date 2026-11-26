@@ -30,7 +30,7 @@ class CountedNumbers extends NumberService {
 const cleanups: (() => void)[] = [];
 function setup(independentTask = false) {
   const directory = fs.mkdtempSync(join(tmpdir(), "dsh-artifacts-"));
-  const root = new DataRoot(directory);
+  let root = new DataRoot(directory);
   cleanups.push(() => {
     try {
       root.close();
@@ -192,6 +192,14 @@ function setup(independentTask = false) {
     analysis,
     parent,
     claim,
+    reopen() {
+      root.close();
+      root = new DataRoot(directory);
+      return createRunService(
+        new RunStore<RunState>(root),
+        () => "2024-01-03T00:00:00.000Z",
+      );
+    },
   };
 }
 afterEach(() => {
@@ -668,6 +676,74 @@ describe("artifact submission boundary", () => {
     expect(c.runs.readEvidence(c.source).evidenceId).toBe(c.source.evidenceId);
   });
 
+  it.each(["redo", "cancelTask"] as const)(
+    "withdraws direct evidence consumers on %s after reopening the run",
+    (action) => {
+      const c = setup(true);
+      const evidence = (callId: string) =>
+        c.runs.recordEvidence(
+          c.current,
+          { dataset: "market", provider: "fixture", parameters: {} },
+          c.frame(),
+          callId,
+        );
+      const basis = evidence("estimation-basis");
+      const qualitative = evidence("qualitative-source");
+      const producer = c.parent();
+      const independent = c.claim("independent");
+      const content = c.analysis();
+      content.payload.findings[0]!.evidence = [
+        qualitative,
+        { ...qualitative, selector: "/data/bars/0/close" },
+      ];
+      content.claims.push({
+        id: "estimate",
+        kind: "estimated",
+        value: 110,
+        unit: "USD/share",
+        method: "Synthetic estimate",
+        assumptions: ["Assumed growth"],
+        evidence: [basis],
+      });
+      const {
+        refs: [consumer],
+      } = c.artifacts.submitArtifact(independent, [content], "submit-consumer");
+      const restarted = c.reopen();
+      const dependencies = restarted
+        .referenceContext(c.runId)
+        .artifacts.find(({ taskId }) => taskId === "independent")!.dependencies;
+      expect(dependencies).toEqual({
+        inputRefs: [],
+        calculationIds: [],
+        evidenceRefs: expect.arrayContaining(
+          [qualitative, c.source, basis].map(({ runId, evidenceId }) => ({
+            runId,
+            evidenceId,
+          })),
+        ),
+      });
+      expect(dependencies.evidenceRefs).toHaveLength(3);
+      const result =
+        action === "redo"
+          ? restarted.redo(c.operation, "a", "withdraw")
+          : restarted.cancelTask(
+              c.operation,
+              { taskId: "a", expectedAttempt: 1, reason: "Withdraw evidence" },
+              "withdraw",
+            );
+      expect(result.invalidatedRefs).toEqual([producer, consumer]);
+      expect(restarted.view(c.operation).tasks).toContainEqual(
+        expect.objectContaining({
+          taskId: "independent",
+          status: action === "redo" ? "pending" : "cancelled",
+          outputRefs: [],
+        }),
+      );
+      expect(restarted.readArtifact(consumer!).content).toEqual(content);
+      expect(restarted.readEvidence(basis).evidenceId).toBe(basis.evidenceId);
+    },
+  );
+
   it("rejects numeric and qualitative references to cancelled evidence before committing independent work", () => {
     const c = setup(true);
     const independent = c.claim("independent");
@@ -677,7 +753,11 @@ describe("artifact submission boundary", () => {
     citation.body = "Qualitative finding";
     citation.payload.findings[0]!.numbers = [];
     citation.payload.findings[0]!.evidence = [c.source];
-    c.artifacts.validateArtifact(independent, [numeric], "numeric-before");
+    const prepared = c.artifacts.validateArtifact(
+      independent,
+      [numeric],
+      "numeric-before",
+    );
     c.artifacts.validateArtifact(independent, [citation], "citation-before");
     c.runs.cancelTask(
       c.operation,
@@ -685,6 +765,13 @@ describe("artifact submission boundary", () => {
       "cancel-a",
     );
     const before = c.runs.view(c.operation);
+    const manifest = c.store.read(c.runId);
+    const files = fs.readdirSync(c.directory, { recursive: true });
+    expect(() =>
+      c.runs.commitArtifact(independent, prepared.artifacts, "late-commit"),
+    ).toThrowError(expect.objectContaining({ code: "STALE_ATTEMPT" }));
+    expect(c.store.read(c.runId)).toEqual(manifest);
+    expect(fs.readdirSync(c.directory, { recursive: true })).toEqual(files);
     expect(() =>
       c.artifacts.submitArtifact(independent, [numeric], "numeric"),
     ).toThrowError(expect.objectContaining({ code: "NUMBER_MISMATCH" }));

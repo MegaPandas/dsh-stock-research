@@ -8,10 +8,7 @@ import { VALUATION_METHODS_INPUT } from "../../contracts/valuation.js";
 import type { ValuationCalculation } from "../../contracts/valuation.js";
 import type { RunInputCatalog } from "../../contracts/runs.js";
 
-type CalculationReader = Pick<
-  RunReader,
-  "referenceContext" | "inputCatalog" | "readInput"
->;
+type CalculationReader = Pick<RunReader, "referenceContext" | "readInput">;
 
 function invalid(message: string): never {
   throw new ResearchError("INVALID_INPUT", `valuation: ${message}`);
@@ -46,12 +43,8 @@ function readMethods(
   return methods;
 }
 
-function calculationIndex(
-  runs: Pick<RunReader, "referenceContext" | "inputCatalog">,
-  runId: string,
-  context = runs.referenceContext(runId),
-) {
-  const catalog = runs.inputCatalog(runId);
+function calculationIndex(context: RunReferenceContext) {
+  const catalog = context.inputCatalog;
   const entries = new Map(
     catalog.inputs
       .filter((entry) => entry.calculation !== undefined)
@@ -64,8 +57,8 @@ function calculationIndex(
     const calculation = entries.get(id)!.calculation!;
     const attempt = context.attempt(calculation.taskId, calculation.attempt);
     const valid =
-      attempt.current &&
-      !attempt.failed &&
+      ((attempt.current && !attempt.failed) ||
+        context.continuedCalculationIds().has(id)) &&
       calculation.dependencies.every(current);
     validity.set(id, valid);
     return valid;
@@ -80,18 +73,15 @@ export function createValuationReader(
   context?: RunReferenceContext,
 ) {
   let index: ReturnType<typeof calculationIndex> | undefined;
-  const resolveIndex = () => (index ??= calculationIndex(runs, runId, context));
+  const resolveIndex = () =>
+    (index ??= calculationIndex(context ?? runs.referenceContext(runId)));
   let methodIds: string[] | undefined;
   const records = new Map<string, ValuationCalculation>();
-  function read(id: string): ValuationCalculation {
-    const { entries, current } = resolveIndex();
+  function readSaved(id: string): ValuationCalculation {
+    const { entries } = resolveIndex();
     const entry = entries.get(id);
     if (entry === undefined)
       invalid(`Calculation ${id} is not registered in this run.`);
-    if (!current(id))
-      invalid(
-        `Calculation ${id} or its dependency belongs to a superseded or unsuccessful attempt.`,
-      );
     let record = records.get(id);
     if (record === undefined) {
       record = runs.readInput<ValuationCalculation>(runId, entry.ref);
@@ -99,11 +89,22 @@ export function createValuationReader(
     }
     return record;
   }
+  function read(id: string): ValuationCalculation {
+    const { entries, current } = resolveIndex();
+    if (!entries.has(id))
+      invalid(`Calculation ${id} is not registered in this run.`);
+    if (!current(id))
+      invalid(
+        `Calculation ${id} or its dependency belongs to a superseded or unsuccessful attempt.`,
+      );
+    return readSaved(id);
+  }
   return {
     get scope() {
       return resolveIndex().scope;
     },
     read,
+    readSaved,
     methodIds() {
       return (methodIds ??= readMethods(
         runs,
@@ -117,10 +118,10 @@ export function createValuationReader(
 export type ValuationReader = ReturnType<typeof createValuationReader>;
 
 export function valuationCalculationCatalog(
-  runs: Pick<RunReader, "referenceContext" | "inputCatalog" | "readInputs">,
+  runs: Pick<RunReader, "referenceContext" | "readInputs">,
   runId: string,
 ) {
-  const { entries, current } = calculationIndex(runs, runId);
+  const { entries, current } = calculationIndex(runs.referenceContext(runId));
   const refs = [...entries.values()]
     .filter(({ ref }) => current(ref.id))
     .map(({ ref }) => ref);

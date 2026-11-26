@@ -28,6 +28,7 @@ import type {
   RoleDispatchContext,
   RunInputCatalog,
   RunOperation,
+  RoleContinuation,
   RunView,
   StageReviewInput,
   StageReviewResult,
@@ -65,11 +66,18 @@ export interface RunReferenceContext {
   evidence: RunEvidence[];
   artifacts: ResearchRun["artifacts"];
   outputRefs: ArtifactRef[];
+  inputCatalog: RunInputCatalog;
+  continuedCalculationIds(): ReadonlySet<string>;
+  continuedAttempts(taskId: string, attempt: number): readonly number[];
   attempt(taskId: string, attempt: number): RunReferenceAttempt;
 }
 
 export interface RunReader {
   view(operation: Pick<RunOperation, "runId">): RunView;
+  readRunWithReports(runId: string): {
+    view: RunView;
+    reports: ArtifactVersion[];
+  };
   readAttempt(
     operation: Pick<TaskOperation, "runId" | "taskId" | "attempt">,
   ): TaskAttempt;
@@ -126,6 +134,7 @@ export interface RunLifecycle {
     operation: RunOperation,
     taskId: string,
     requestId: string,
+    continuation?: RoleContinuation,
   ): RoleDispatchContext;
   bindTaskSession(operation: TaskOperation & { sessionId: string }): void;
   cancel(operation: RunOperation, requestId: string): CancelRunResult;

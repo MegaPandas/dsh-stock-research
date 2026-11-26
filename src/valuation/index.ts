@@ -614,15 +614,23 @@ export function evaluateValuation(
           "Scenario dependencies must be unique.",
         );
         values = [
-          i.scenarios.reduce(
-            (sum, s) =>
+          i.scenarios.reduce((sum, scenario) => {
+            const residual = step(
+              `${scenario.label}: equity residual`,
+              dependency(scenario.calculationId, true),
+            );
+            const proceeds = step(
+              `${scenario.label}: common shareholder proceeds`,
+              Math.max(0, residual),
+            );
+            return (
               sum +
               step(
-                `${s.label}: probability-weighted equity`,
-                dependency(s.calculationId, true) * s.probability,
-              ),
-            0,
-          ),
+                `${scenario.label}: probability-weighted equity`,
+                proceeds * scenario.probability,
+              )
+            );
+          }, 0),
         ];
       } else {
         const rate = resolveRate(i.discountRate, "Discount rate");

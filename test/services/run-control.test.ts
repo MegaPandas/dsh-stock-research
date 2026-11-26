@@ -178,8 +178,8 @@ describe("run control transactions", () => {
     const b = complete(service, runId, "b", "adopts a", [a.ref]);
     const saved = store.read(runId);
     expect(saved.artifacts.map(({ dependencies }) => dependencies)).toEqual([
-      { inputRefs: [], calculationIds: [] },
-      { inputRefs: [a.ref], calculationIds: [] },
+      { inputRefs: [], calculationIds: [], evidenceRefs: [] },
+      { inputRefs: [a.ref], calculationIds: [], evidenceRefs: [] },
     ]);
     root.close();
     const restarted = reopen(path);

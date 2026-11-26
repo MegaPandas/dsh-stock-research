@@ -15,10 +15,11 @@ import type {
   RunState,
   TaskOperation,
 } from "../../src/contracts/runs.js";
-import type {
-  ValuationCalculation,
-  ValuationInputs,
-  ValuationRequest,
+import {
+  VALUATION_ENGINE_VERSION,
+  type ValuationCalculation,
+  type ValuationInputs,
+  type ValuationRequest,
 } from "../../src/contracts/valuation.js";
 import { ROLE_PROMPT_VERSION } from "../../src/app/research-prompts.js";
 import { SessionBindings } from "../../src/host/bindings.js";
@@ -131,7 +132,7 @@ function setup(
       mode: "quick-1",
       prompts: {
         roles: roleVersion,
-        valuationEngine: "2",
+        valuationEngine: VALUATION_ENGINE_VERSION,
         valuationMethods: catalogue.version,
       },
       skills: {},
@@ -250,18 +251,20 @@ it("shares calculation citation reads across one submission and observes later i
     );
     // Citation checks and the numeric batch share this submission's fixed records.
     expect(calculationReads).toHaveLength(2);
-    // One definition, reference context and input catalog, plus two calculation reads.
+    // One definition and reference context, plus two registered calculation reads.
     expect(
       read.mock.calls.filter(([path]) =>
         String(path).endsWith("/manifest.json"),
       ),
-    ).toHaveLength(5);
+    ).toHaveLength(4);
   } finally {
     read.mockRestore();
   }
   expect(f.runs.referenceContext(f.operation.runId)).toEqual({
     ...before,
     attempt: expect.any(Function),
+    continuedAttempts: expect.any(Function),
+    continuedCalculationIds: expect.any(Function),
   });
   expect(f.runs.readAttempt(f.operation)).toEqual(beforeAttempt);
   f.runs.redo(
@@ -634,6 +637,88 @@ it("saves negative equity residuals and their diagnostics without treating them 
   ).toThrow(/negative equity residual/);
 });
 
+it("materializes the target from probability-weighted ordinary shareholder proceeds", () => {
+  const { runs, operation } = setup();
+  const base = {
+    ...request(),
+    purpose: "target_price",
+    amountUnit: "unit",
+    shares: { value: 1, unit: "unit" },
+    assumptions: ["Ordinary shares have no obligation to contribute capital."],
+    sensitivities: [],
+  } as const;
+  const scenario = (label: string, fairValue: number, liabilities: number) =>
+    calculateValuation(
+      runs,
+      operation,
+      {
+        ...base,
+        methodId: "adjusted_net_assets",
+        inputs: {
+          assets: [{ label: "Asset", fairValue, ownership: 1 }],
+          liabilities,
+          priorityClaims: 0,
+          disposalCosts: 0,
+        },
+      },
+      label,
+    );
+  const liquidation = scenario("Liquidation", 40, 100);
+  const survival = scenario("Survival", 200, 0);
+  const combined = calculateValuation(
+    runs,
+    operation,
+    {
+      ...base,
+      methodId: "scenario_dcf_rnpv",
+      inputs: {
+        kind: "scenarios",
+        scenarios: [
+          {
+            label: "Liquidation",
+            calculationId: liquidation.calculationId,
+            probability: 0.5,
+          },
+          {
+            label: "Survival",
+            calculationId: survival.calculationId,
+            probability: 0.5,
+          },
+        ],
+      },
+    },
+    "combined-target",
+  );
+  const calculations = createValuationReader(runs, operation.runId);
+  expect(calculations.read(liquidation.calculationId).result).toMatchObject({
+    equityValues: [-60],
+    diagnostics: [expect.stringContaining("Negative equity residual")],
+  });
+  expect(combined.valueDate).toBe("2024-12-30");
+  expect(combined.result.steps).toEqual(
+    expect.arrayContaining([
+      { label: "Liquidation: equity residual", value: -60, unit: "USD" },
+      {
+        label: "Liquidation: common shareholder proceeds",
+        value: 0,
+        unit: "USD",
+      },
+      {
+        label: "Survival: probability-weighted equity",
+        value: 100,
+        unit: "USD",
+      },
+    ]),
+  );
+  expect(
+    materializeTargetPrice(calculations, combined.calculationId),
+  ).toMatchObject({
+    calculationId: combined.calculationId,
+    value: 100,
+    method: "scenario_dcf_rnpv; engine=3",
+  });
+});
+
 it("rejects mismatched multiple denominators and equity-value debt bridges", () => {
   const f = setup();
   const input = request();
@@ -779,7 +864,7 @@ it("shares a calculation index within each report update and refreshes it for la
       },
       targetPrice: { calculationId: target.calculationId, value: 22.5 },
     });
-    expect(catalog).toHaveBeenCalledTimes(1);
+    expect(catalog).not.toHaveBeenCalled();
     targetRequest.inputs.revenue = 900;
     const revised = calculateValuation(
       f.runs,
@@ -793,7 +878,7 @@ it("shares a calculation index within each report update and refreshes it for la
     ).toMatchObject({
       targetPrice: { calculationId: revised.calculationId, value: 45 },
     });
-    expect(catalog).toHaveBeenCalledTimes(1);
+    expect(catalog).not.toHaveBeenCalled();
   } finally {
     catalog.mockRestore();
   }
@@ -1003,7 +1088,7 @@ it("shares one calculation read across report, citation and number checks for a 
         String(path).endsWith(`/inputs/${saved.calculationId}.json`),
       ),
     ).toHaveLength(1);
-    expect(catalog).toHaveBeenCalledTimes(1);
+    expect(catalog).not.toHaveBeenCalled();
   } finally {
     read.mockRestore();
     catalog.mockRestore();
@@ -1480,6 +1565,114 @@ function roleTask(
   };
 }
 
+it("rechecks saved values and retains only adopted calculations in a real continuation", () => {
+  const f = setup([roleTask("A"), roleTask("B")]);
+  const owner = { runId: f.operation.runId, identity: "coordinator" };
+  const claim = f.runs.claim(owner, "B", "claim-b");
+  const upstream = { ...f.operation, taskId: "B", attempt: claim.attempt };
+  const source = request();
+  source.inputs.multiples = [0.5];
+  const part = calculateValuation(f.runs, upstream, source, "part");
+  const adopted = calculateValuation(
+    f.runs,
+    f.operation,
+    {
+      ...source,
+      methodId: "sum_of_parts",
+      inputs: {
+        parts: [
+          { label: "B", ownership: 1, calculationId: part.calculationId },
+        ],
+        groupAssets: 0,
+        groupLiabilities: 0,
+        headOffice: { kind: "none" },
+      },
+      sensitivities: [],
+    },
+    "adopted",
+  );
+  const unused = calculateValuation(f.runs, f.operation, source, "unused");
+  const report = agentAnalysisReport();
+  report.content.valuation = materializeValuation(
+    createValuationReader(f.runs, owner.runId),
+    {
+      companyProfile: "Synthetic company",
+      methods: [
+        {
+          methodId: "sum_of_parts",
+          suitability: "Separate valuation of the business",
+          calculationIds: [adopted.calculationId],
+          limitations: [],
+        },
+      ],
+      targetPriceBasis: null,
+    },
+  );
+  const target = calculationClaims([
+    { calculationId: adopted.calculationId, value: 22.5 },
+  ]);
+  function artifact() {
+    const content = assembleAgentArtifact("analysis", report, {
+      taskId: "A",
+      specialty: "fundamentals",
+      title: "Sum of parts",
+      inputRefs: [],
+      currency: "USD",
+      scope: f.input.definition.scope,
+      referencePrice: null,
+    });
+    content.claims = target.content.claims;
+    return content;
+  }
+  const numbers = new NumberService(f.runs);
+  const artifacts = new ArtifactService(f.runs, numbers);
+  const first = artifacts.submitArtifact(f.operation, [artifact()], "first")
+    .refs[0]!;
+  f.runs.redo(owner, "A", "redo-a");
+  expect(
+    numbers.checkNumbers(owner, { kind: "artifact", ref: first }).passed,
+  ).toBe(true);
+  expect(() => numbers.checkNumbers(f.operation, target)).toThrow(
+    /superseded|unsuccessful/,
+  );
+  expect(() =>
+    f.runs.dispatchForCall(owner, "A", "wrong-continuation", {
+      attempt: 1,
+      redoRequestId: "another-redo",
+    }),
+  ).toThrow(/expected continuation attempt/);
+  const { claim: continued } = f.runs.dispatchForCall(
+    owner,
+    "A",
+    "continue-a",
+    {
+      attempt: 1,
+      redoRequestId: "redo-a",
+    },
+  );
+  const current = { ...f.operation, attempt: continued.attempt };
+  expect(f.runs.readAttempt(current).continuedFrom).toBe(1);
+  expect(() =>
+    readValuationCalculation(f.runs, owner.runId, unused.calculationId),
+  ).toThrow(/superseded|unsuccessful/);
+  report.summary = "Revised summary using the original valuation.";
+  const revised = artifacts.submitArtifact(current, [artifact()], "revised")
+    .refs[0]!;
+  expect(revised.revision).toBe(first.revision + 1);
+  f.reopen();
+  expect(
+    readValuationCalculation(f.runs, owner.runId, adopted.calculationId).result
+      .perShareValues,
+  ).toEqual([22.5]);
+  expect(f.runs.redo(owner, "B", "redo-b").affectedTasks).toContain("A");
+  const restoredNumbers = new NumberService(f.runs);
+  expect(
+    restoredNumbers.checkNumbers(owner, { kind: "artifact", ref: revised })
+      .passed,
+  ).toBe(true);
+  expect(valuationCalculationCatalog(f.runs, owner.runId)).toEqual([]);
+});
+
 it.each([
   ["calculation", "redo"],
   ["report", "redo"],
@@ -1575,6 +1768,7 @@ it.each([
       expect(registered?.dependencies).toEqual({
         inputRefs: [],
         calculationIds: [a.calculationId],
+        evidenceRefs: [],
       });
     }
     const owner = { runId: f.operation.runId, identity: "coordinator" };

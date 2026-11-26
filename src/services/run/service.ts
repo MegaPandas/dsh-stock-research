@@ -5,7 +5,10 @@ import type {
   RunReferenceContext,
 } from "../../contracts/run-access.js";
 import type { ValuationCalculation } from "../../contracts/valuation.js";
-import type { ValuationCalculationRegistration } from "../../contracts/runs.js";
+import {
+  RUN_STATE_VERSION,
+  type ValuationCalculationRegistration,
+} from "../../contracts/runs.js";
 import type {
   ArtifactCommitInput,
   ArtifactVersion,
@@ -49,6 +52,7 @@ import type {
   RunView,
   RunWriteResult,
   RoleDispatchContext,
+  RoleContinuation,
   TaskAttempt,
   TaskFailure,
   TaskInstructionSnapshot,
@@ -331,7 +335,7 @@ export class RunService implements RunAccess {
               };
         const request = writer.input(() => input);
         return {
-          stateVersion: 4,
+          stateVersion: RUN_STATE_VERSION,
           lineage,
           scope: prepared.definition.scope,
           mode: prepared.definition.mode,
@@ -367,7 +371,36 @@ export class RunService implements RunAccess {
   }
 
   view(operation: Pick<RunOperation, "runId">): RunView {
-    const run = this.read(operation.runId);
+    return this.runView(this.read(operation.runId));
+  }
+
+  readRunWithReports(runId: string): {
+    view: RunView;
+    reports: ArtifactVersion[];
+  } {
+    return this.inspect(runId, (run, contents) => {
+      const view = this.runView(run);
+      const hidden = new Set(
+        run.artifacts
+          .filter(({ kind }) => kind === "collection" || kind === "digest")
+          .map(({ ref }) => artifactKey(ref)),
+      );
+      const reports = contents.readContents<ArtifactVersion>(
+        view.tasks.flatMap(({ outputRefs }) =>
+          outputRefs
+            .filter((ref) => !hidden.has(artifactKey(ref)))
+            .map(({ artifactId, revision }) => ({
+              kind: "artifact",
+              id: artifactId,
+              revision,
+            })),
+        ),
+      );
+      return { view, reports };
+    });
+  }
+
+  private runView(run: ResearchRun): RunView {
     const currentRefs = new Set(
       run.tasks.flatMap((task) => task.outputRefs.map(artifactKey)),
     );
@@ -474,13 +507,14 @@ export class RunService implements RunAccess {
     taskId: string,
     requestId: string,
     executor?: "role" | TaskService,
+    continuation?: RoleContinuation,
   ) {
     return this.transact<ClaimResult>(
       operation,
       controlScope(operation.identity),
       "claim",
       requestId,
-      { taskId },
+      { taskId, ...(continuation === undefined ? {} : { continuation }) },
       (run) => {
         const task = taskState(run, taskId);
         if (!ready(run, task))
@@ -495,12 +529,36 @@ export class RunService implements RunAccess {
           (id) => taskState(run, id).outputRefs,
         );
         const attempt = task.attempts.length + 1;
+        if (continuation !== undefined) {
+          const previous = task.attempts.at(-1);
+          const withdrawal = run.receipts.findLast(
+            (receipt) =>
+              (receipt.action === "redo" || receipt.action === "cancel_task") &&
+              (receipt.result as RedoTaskResult).affectedTasks.includes(taskId),
+          );
+          if (
+            previous?.number !== continuation.attempt ||
+            previous.status !== "invalidated" ||
+            previous.outputRefs.length === 0 ||
+            withdrawal?.action !== "redo" ||
+            withdrawal.scope !== controlScope(operation.identity) ||
+            withdrawal.requestId !== continuation.redoRequestId ||
+            (withdrawal.result as RedoTaskResult).taskId !== taskId
+          )
+            throw new ResearchError(
+              "STALE_ATTEMPT",
+              `Task ${taskId} no longer has the expected continuation attempt.`,
+            );
+        }
         const revised = latestInstruction(run, taskId);
         const instruction =
           revised === undefined ? {} : { instructionRef: revised.ref };
         task.status = "running";
         task.attempts.push({
           number: attempt,
+          ...(continuation === undefined
+            ? {}
+            : { continuedFrom: continuation.attempt }),
           status: "running",
           inputRefs,
           outputRefs: [],
@@ -662,12 +720,13 @@ export class RunService implements RunAccess {
     operation: RunOperation,
     taskId: string,
     requestId: string,
+    continuation?: RoleContinuation,
   ): RoleDispatchContext {
     const {
       result: claim,
       run,
       replayed,
-    } = this.claimTask(operation, taskId, requestId, "role");
+    } = this.claimTask(operation, taskId, requestId, "role", continuation);
     const definition = run.definition.tasks.find(
       (task) => task.id === taskId,
     )! as RoleDispatchContext["definition"];

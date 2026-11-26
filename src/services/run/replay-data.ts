@@ -109,6 +109,7 @@ export function selectReplayEvidence(
 ): { source: SourceRef; record: RegisteredEvidenceRecord<unknown> } {
   const task = taskSnapshot(snapshot, taskId);
   const registered = task.evidenceRefs;
+  const continued = task.continuedEvidenceRefs ?? [];
   function matches(refs: readonly ReplayEvidenceSource[]) {
     const unique = uniqueSources(refs);
     const savedQueries = reader.evidenceQueries(unique);
@@ -122,7 +123,7 @@ export function selectReplayEvidence(
   }
   let selected: ReplayEvidenceSource;
   if (source !== null) {
-    const recorded = registered.filter(
+    const recorded = [...registered, ...continued].filter(
       (ref) => sourceKey(ref) === sourceKey(source),
     );
     const eligible =
@@ -134,8 +135,9 @@ export function selectReplayEvidence(
     selected = one(matches(eligible), "evidence");
   } else {
     const preferred = matches(referencedSources(task.outputRefs, reader));
+    const current = preferred.length === 0 ? matches(registered) : preferred;
     selected = one(
-      preferred.length === 0 ? matches(registered) : preferred,
+      current.length === 0 ? matches(continued) : current,
       "evidence",
     );
   }

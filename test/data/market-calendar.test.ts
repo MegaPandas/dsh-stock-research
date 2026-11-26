@@ -66,6 +66,16 @@ describe("daily market freshness by completed trading date", () => {
     ).toBe(DAY_MS);
   });
 
+  it("excludes New Year's Day 2027 and the weekend when counting cross-year lag", () => {
+    expect(
+      marketFreshnessMs(
+        US_SECURITY,
+        "2026-12-31T21:00:00.000Z",
+        "2027-01-04T21:00:00.000Z",
+      ),
+    ).toBe(DAY_MS);
+  });
+
   it("counts an early close and uses the offset of each US trading date", () => {
     expect(
       marketFreshnessMs(

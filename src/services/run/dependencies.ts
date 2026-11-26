@@ -7,6 +7,7 @@ import type {
   ResearchRun,
 } from "../../contracts/runs.js";
 import { artifactKey } from "../../contracts/artifact-identity.js";
+import { continuedCalculationIds, isCurrentAttempt } from "./references.js";
 
 export function affectedTaskIds(run: ResearchRun, taskId: string): Set<string> {
   const tasks = new Map(run.tasks.map((task) => [task.taskId, task]));
@@ -19,6 +20,7 @@ export function affectedTaskIds(run: ResearchRun, taskId: string): Set<string> {
     ]),
   );
   function edge(upstream: string, downstream: string) {
+    if (upstream === downstream) return;
     let next = dependents.get(upstream);
     if (next === undefined) {
       next = new Set();
@@ -46,12 +48,17 @@ export function affectedTaskIds(run: ResearchRun, taskId: string): Set<string> {
       .filter((input) => input.calculation !== undefined)
       .map((input) => [input.ref.id, input.calculation!]),
   );
+  let evidenceOwners: Map<string, string> | undefined;
   const adoptCalculations = (ids: string[], taskId: string) => {
     for (const id of ids) edge(calculations.get(id)!.taskId, taskId);
   };
-  for (const calculation of calculations.values()) {
+  const continued = continuedCalculationIds(run);
+  for (const [id, calculation] of calculations) {
     const task = tasks.get(calculation.taskId)!;
-    if (task.attempts.at(-1)?.number === calculation.attempt)
+    if (
+      task.attempts.at(-1)?.number === calculation.attempt ||
+      continued.has(id)
+    )
       adoptCalculations(calculation.dependencies, calculation.taskId);
   }
   for (const task of run.tasks) {
@@ -59,10 +66,25 @@ export function affectedTaskIds(run: ResearchRun, taskId: string): Set<string> {
     const outputs = task.outputRefs.map((ref) =>
       artifacts.get(artifactKey(ref))!,
     );
-    for (const dependencies of outputs)
+    const latest = task.attempts.at(-1)!;
+    if (task.status === "running" && latest.continuedFrom !== undefined)
+      for (const ref of task.attempts[latest.continuedFrom - 1]!.outputRefs)
+        adoptCalculations(
+          artifacts.get(artifactKey(ref))!.calculationIds,
+          task.taskId,
+        );
+    for (const dependencies of outputs) {
       adoptCalculations(dependencies.calculationIds, task.taskId);
+      for (const ref of dependencies.evidenceRefs) {
+        if (ref.runId !== run.runId) continue;
+        evidenceOwners ??= new Map(
+          run.evidence.map(({ evidenceId, taskId }) => [evidenceId, taskId]),
+        );
+        edge(evidenceOwners.get(ref.evidenceId)!, task.taskId);
+      }
+    }
     const inputs = [
-      ...task.attempts.at(-1)!.inputRefs,
+      ...latest.inputRefs,
       ...outputs.flatMap((dependencies) => dependencies.inputRefs),
     ];
     for (const ref of inputs) {
@@ -88,6 +110,27 @@ export function assertFreshInputs(
   attempt: number,
   dependencies: readonly ArtifactDependencies[],
 ): void {
+  const evidenceIds = new Set<string>();
+  for (const dependency of dependencies)
+    for (const ref of dependency.evidenceRefs)
+      if (ref.runId === run.runId) evidenceIds.add(ref.evidenceId);
+  if (evidenceIds.size > 0) {
+    const tasks = new Map(run.tasks.map((task) => [task.taskId, task]));
+    for (const evidence of run.evidence) {
+      if (!evidenceIds.delete(evidence.evidenceId)) continue;
+      if (!isCurrentAttempt(tasks.get(evidence.taskId)!, evidence.attempt))
+        throw new ResearchError(
+          "STALE_ATTEMPT",
+          `Task ${taskId} adopted evidence from a superseded attempt.`,
+        );
+      if (evidenceIds.size === 0) break;
+    }
+    if (evidenceIds.size > 0)
+      throw new ResearchError(
+        "INVALID_ARTIFACT",
+        `Task ${taskId} adopted evidence not registered in the run.`,
+      );
+  }
   const inputs = new Set(
     dependencies.flatMap(({ inputRefs }) => inputRefs.map(artifactKey)),
   );

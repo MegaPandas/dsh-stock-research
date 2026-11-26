@@ -4,6 +4,7 @@ import type { ToolRunContext } from "@deepseek-ai/dsh-tools";
 import type { ApprovalRequest } from "@deepseek-ai/dsh-user-approval";
 import type { DataEnvelope } from "../contracts/data.js";
 import type { ResearchData } from "../contracts/research.js";
+import type { ReplayEvidenceSource } from "../contracts/replay.js";
 import { ResearchError } from "../contracts/errors.js";
 import { HostResearchAdapter } from "../data/host-research.js";
 import type { EvidenceQuery } from "../contracts/task-data.js";
@@ -19,6 +20,7 @@ export async function searchPublic(
   query: string,
   exec: ToolRunContext,
   parent?: Agent,
+  source?: ReplayEvidenceSource,
 ): Promise<DataEnvelope<ResearchData>> {
   const operation = taskOperation(bindings.require(exec.agent));
   const request: EvidenceQuery = {
@@ -26,12 +28,17 @@ export async function searchPublic(
     provider: "dsh-web",
     parameters: { query },
   };
-  const prepared = runs.evidenceForCall(operation, request, exec.callId);
+  const prepared = runs.evidenceForCall(
+    operation,
+    request,
+    exec.callId,
+    source,
+  );
   exec.signal.throwIfAborted();
   if (prepared.sourceRef !== null)
     return runs.readEvidence<ResearchData>(prepared.sourceRef).envelope;
   if (prepared.lineage !== null) {
-    const ref = runs.replayEvidence(operation, request, exec.callId);
+    const ref = runs.replayEvidence(operation, request, exec.callId, source);
     return runs.readEvidence<ResearchData>(ref).envelope;
   }
   const scope = prepared.scope;

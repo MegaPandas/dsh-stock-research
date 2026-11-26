@@ -57,6 +57,7 @@ export interface ArtifactInput {
 export interface ArtifactDependencies {
   inputRefs: ArtifactRef[];
   calculationIds: string[];
+  evidenceRefs: Pick<SourceRef, "runId" | "evidenceId">[];
 }
 
 export interface ArtifactCommitInput {

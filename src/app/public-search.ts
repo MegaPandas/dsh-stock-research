@@ -19,6 +19,7 @@ export function createPublicSearchSession(
     search(
       query: string,
       exec: ToolRunContext,
+      evidenceId?: string,
     ): Promise<DataEnvelope<ResearchData>>;
     approve(
       query: string,
@@ -27,6 +28,7 @@ export function createPublicSearchSession(
     ): Promise<boolean>;
   },
   maxSearches: number = PUBLIC_SEARCH_LIMITS.maxSearches,
+  replay = false,
 ): { tool: ToolDefinition; resume(): void } {
   let used = 0;
   let rejectedApprovals = 0;
@@ -38,15 +40,23 @@ export function createPublicSearchSession(
         `Search is paused after ${rejectedApprovals} denied approvals. Complete the draft using existing materials. Record only gaps affecting conclusions in content.handoff.openQuestions or content.handoff.limitations. Resumption requires a decision by the primary agent or user.`,
       );
   }
+  const parameters = {
+    query: stringSchema,
+    ...(replay ? { evidenceId: stringSchema } : {}),
+  };
   const tool = researchTool({
     name: "stock_search_public",
-    description: `Search public information. The first ${maxSearches} searches need no approval; each additional search requires approval. Pause after ${PUBLIC_SEARCH_LIMITS.maxRejectedApprovals} denials; resumption requires a decision by the primary agent or user. Use the host's result-count setting. Return titles, links, snippets, time hints, retrieval time and remaining budget.`,
-    parameters: objectSchema({ query: stringSchema }),
+    description: `Search public information. The first ${maxSearches} searches need no approval; each additional search requires approval. Pause after ${PUBLIC_SEARCH_LIMITS.maxRejectedApprovals} denials; resumption requires a decision by the primary agent or user. Use the host's result-count setting. Return titles, links, snippets, time hints, retrieval time and remaining budget.${replay ? " Replay accepts an evidenceId from savedSearches to select the exact recorded result." : ""}`,
+    parameters: objectSchema(parameters, ["query"]),
     output: resultOutput(opaqueObjectSchema),
     async execute(value, exec) {
       exec.signal.throwIfAborted();
-      const item = object(value, ["query"]);
+      const item = object(value, Object.keys(parameters));
       const query = text(item.query, "query");
+      const evidenceId =
+        item.evidenceId === undefined
+          ? undefined
+          : text(item.evidenceId, "evidenceId");
       requireSearchOpen();
       if (used >= maxSearches) {
         const reserveApprovedSearch = async () => {
@@ -72,7 +82,9 @@ export function createPublicSearchSession(
         approvalQueue = reserved;
         await reserved;
       } else used += 1;
-      const envelope = await access.search(query, exec);
+      const envelope = await (evidenceId === undefined
+        ? access.search(query, exec)
+        : access.search(query, exec, evidenceId));
       const { data } = envelope;
       const sources = data.items.map((source) => ({
         title: source.title,

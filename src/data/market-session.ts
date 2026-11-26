@@ -2,8 +2,8 @@ import type { ISOTime, LocalDate, Security } from "../contracts/data.js";
 
 // Published exchange schedules; extending coverage requires checking that year.
 export const SESSION_DATES = {
-  start: "2024-01-01",
-  end: "2026-12-31",
+  CN: { start: "2024-01-01", end: "2026-12-31" },
+  US: { start: "2024-01-01", end: "2027-12-31" },
 } as const;
 const US_EARLY_CLOSE = new Set([
   "2024-07-03",
@@ -14,6 +14,7 @@ const US_EARLY_CLOSE = new Set([
   "2025-12-24",
   "2026-11-27",
   "2026-12-24",
+  "2027-11-26",
 ]);
 const newYorkDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "America/New_York",
@@ -30,6 +31,10 @@ const CN_ALL_A_AFTER_HOURS = "2026-07-06";
 
 export function usTradingDate(timestampMs: number): LocalDate {
   return newYorkDate.format(timestampMs);
+}
+
+export function chinaIndexSessionEnd(date: LocalDate): ISOTime {
+  return `${date}T07:00:00.000Z`;
 }
 
 export function sessionEnd(date: LocalDate, security: Security): ISOTime {

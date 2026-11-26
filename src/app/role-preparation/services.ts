@@ -1,4 +1,5 @@
 import type { Agent } from "@deepseek-ai/dsh-agent";
+import type { ReplayEvidenceSource } from "../../contracts/replay.js";
 import type { ToolRunContext } from "@deepseek-ai/dsh-tools";
 import type { DataEnvelope } from "../../contracts/data.js";
 import type { ResearchData } from "../../contracts/research.js";
@@ -25,6 +26,7 @@ export interface RoleServices {
     query: string,
     exec: ToolRunContext,
     parent?: Agent,
+    source?: ReplayEvidenceSource,
   ): Promise<DataEnvelope<ResearchData>>;
   approvePublicSearch(
     query: string,

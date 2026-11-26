@@ -33,29 +33,39 @@ export function preparePublicSearch(
   );
   if (typeof systemPrompt !== "string" || systemPrompt.trim() === "")
     throw new ResearchError("STORAGE_FAILED", "Invalid public analyst prompt.");
+  const replay = services.runs.replaySnapshot(claim.runId);
+  const savedTask = replay?.tasks.find(({ taskId }) => taskId === claim.taskId);
   const session =
     previous ??
     createPublicSearchSession(
       {
-        search: (query, exec) => services.searchPublic(query, exec, parent),
+        search: (query, exec, evidenceId) =>
+          evidenceId === undefined
+            ? services.searchPublic(query, exec, parent)
+            : services.searchPublic(query, exec, parent, {
+                runId: replay!.sourceRunId,
+                evidenceId,
+              }),
         approve: (query, exec, used) =>
           services.approvePublicSearch(query, exec, used, parent),
       },
       limit,
+      replay !== null,
     );
-  const replay = services.runs
-    .replaySnapshot(claim.runId)
-    ?.tasks.find(({ taskId }) => taskId === claim.taskId);
   return {
     systemPrompt,
     session,
     details: {
       ...PUBLIC_SEARCH_LIMITS,
       maxSearches: limit,
-      savedSearches: (replay?.evidenceRefs ?? [])
+      savedSearches: [
+        ...(savedTask?.evidenceRefs ?? []),
+        ...(savedTask?.continuedEvidenceRefs ?? []),
+      ]
         .map((ref) => services.runs.readEvidence<ResearchData>(ref))
         .filter(({ request }) => request.dataset === "research")
-        .map(({ envelope }) => ({
+        .map(({ envelope, evidenceId }) => ({
+          evidenceId,
           query: envelope.data.query,
           resultCount: envelope.data.items.length,
           retrievedAt: envelope.retrievedAt,

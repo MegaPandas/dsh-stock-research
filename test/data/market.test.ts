@@ -409,7 +409,7 @@ describe("daily market sources", () => {
     ).rejects.toMatchObject({ code: "DATA_INSUFFICIENT" });
   });
 
-  it.each(["2023-12-29", "2027-01-04"])(
+  it.each(["2023-12-29", "2028-01-03"])(
     "rejects dates outside verified session coverage: %s",
     async (date) => {
       const { adapter, get } = setup("yahoo");
@@ -424,7 +424,7 @@ describe("daily market sources", () => {
     const { adapter, get } = setup("yahoo");
     expect(adapter.capability).toMatchObject({
       exchanges: ["NASDAQ", "NYSE"],
-      dates: { start: "2024-01-01", end: "2026-12-31" },
+      dates: { start: "2024-01-01", end: "2027-12-31" },
       historicalVersions: false,
     });
     await expect(
@@ -440,9 +440,12 @@ describe("completed daily session boundaries", () => {
     ["2024-07-02", "2024-07-02T13:30:00Z", "2024-07-02T20:00:00.000Z"],
     ["2024-07-03", "2024-07-03T13:30:00Z", "2024-07-03T17:00:00.000Z"],
     ["2024-11-29", "2024-11-29T14:30:00Z", "2024-11-29T18:00:00.000Z"],
+    ["2027-11-26", "2027-11-26T14:30:00Z", "2027-11-26T18:00:00.000Z"],
   ])(
     "uses the exchange closing instant on %s",
     async (date, opening, closing) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(closing));
       const { adapter, get } = setup("yahoo");
       const payload = JSON.parse(fixture("yahoo-nvda"));
       payload.chart.result[0].timestamp = [Date.parse(opening) / 1000];

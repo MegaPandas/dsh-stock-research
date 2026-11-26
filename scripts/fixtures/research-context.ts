@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import fs from "node:fs";
 import { initialInput } from "../../test/fixtures/quick-host.js";
 import {
   isMainResearchRequest,
@@ -51,6 +52,16 @@ function valuationSchemas(value: unknown, path = "parameters") {
 /** Measures serialized UTF-8 input bytes, not provider tokens or wire framing. */
 export async function contextSample(mode: "quick" | "deep") {
   const groups = new Map<string, Group>();
+  const storageReads = { manifest: 0, artifact: 0 };
+  const read = fs.readFileSync;
+  fs.readFileSync = function (path, ...args) {
+    const result = read.call(this, path, ...args);
+    const filename = String(path);
+    if (filename.endsWith("/manifest.json")) storageReads.manifest++;
+    else if (/\/artifacts\/[^/]+\/\d+\.json$/.test(filename))
+      storageReads.artifact++;
+    return result;
+  };
   const result = await sample(mode, "slow-macro", undefined, (request) => {
     const input = isMainResearchRequest(request)
       ? { role: "main", id: "main" }
@@ -131,6 +142,8 @@ export async function contextSample(mode: "quick" | "deep") {
       row.parameters += bytes(tool.parameters);
       row.total += bytes(tool);
     }
+  }).finally(() => {
+    fs.readFileSync = read;
   });
   const rows = [...groups.values()].sort((a, b) =>
     a.task.localeCompare(b.task),
@@ -139,6 +152,7 @@ export async function contextSample(mode: "quick" | "deep") {
     mode,
     profile: "slow-macro",
     timing: result.timing,
+    storageReads,
     assertionsPassed: true,
     requests: rows.reduce((sum, row) => sum + row.requests, 0),
     cumulative: rows.reduce(

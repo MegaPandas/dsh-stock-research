@@ -31,24 +31,56 @@ const cases = [
   { name: "one day", asOf: "2026-10-29T23:59:59.999Z", weekdays: 1 },
   { name: "one month", asOf: "2026-09-30T23:59:59.999Z", weekdays: 22 },
   { name: "ten years", asOf: "2016-10-30T23:59:59.999Z", weekdays: 2610 },
+  {
+    name: "US one day",
+    asOf: "2026-10-29T20:00:00.000Z",
+    weekdays: 1,
+    market: "US",
+  },
+  {
+    name: "US one month",
+    asOf: "2026-09-30T20:00:00.000Z",
+    weekdays: 22,
+    market: "US",
+  },
+  {
+    name: "US one year",
+    asOf: "2025-10-30T20:00:00.000Z",
+    weekdays: 251,
+    market: "US",
+  },
 ];
+const usScope = {
+  ...scope,
+  security: {
+    id: "US:NVDA",
+    market: "US",
+    symbol: "NVDA",
+    exchange: "NASDAQ",
+    currency: "USD",
+    timeZone: "America/New_York",
+  },
+};
 
-function snapshot(asOf) {
+function snapshot({ asOf, market }, selectedScope) {
+  const us = market === "US";
   return {
     schemaVersion: 1,
-    scope: globalThis.structuredClone(scope),
+    scope: globalThis.structuredClone(selectedScope),
     failures: [],
-    packets: assets.map((asset) => {
-      const id = `benchmark.${asset}.daily`;
+    packets: (us
+      ? ["market.daily"]
+      : assets.map((asset) => `benchmark.${asset}.daily`)
+    ).map((id) => {
       return {
         id,
         envelope: {
           dataset: "market",
           data: {
             table: id,
-            title: "Synthetic global daily prices",
+            title: "Synthetic daily prices",
             interval: "1d",
-            attributes: { calendar: "global_weekdays_utc" },
+            ...(us ? {} : { attributes: { calendar: "global_weekdays_utc" } }),
             columns: {},
             rows: [],
           },
@@ -81,8 +113,9 @@ const collection = new CollectionService(() => [], cache, {
 const results = [];
 try {
   for (const item of cases) {
-    const input = snapshot(item.asOf);
-    collection.finalizeScope(input, scope);
+    const selectedScope = item.market === "US" ? usScope : scope;
+    const input = snapshot(item, selectedScope);
+    collection.finalizeScope(input, selectedScope);
     for (const { envelope } of input.packets) {
       assert.equal(envelope.cutoff, scope.cutoff);
       assert.equal(
@@ -96,12 +129,12 @@ try {
         ),
       );
     }
-    for (let i = 0; i < 10; i++) collection.finalizeScope(input, scope);
+    for (let i = 0; i < 10; i++) collection.finalizeScope(input, selectedScope);
     const timings = [];
     for (let sample = 0; sample < samples; sample++) {
       const start = performance.now();
       for (let i = 0; i < iterations; i++)
-        collection.finalizeScope(input, scope);
+        collection.finalizeScope(input, selectedScope);
       timings.push((performance.now() - start) / iterations);
     }
     timings.sort((a, b) => a - b);
@@ -122,7 +155,8 @@ try {
         platform: process.platform,
         arch: process.arch,
         cpu: cpus()[0]?.model,
-        workload: "six synthetic global daily tables; no source requests",
+        workload:
+          "six global daily tables or one US daily table; no source requests",
         samples,
         iterationsPerSample: iterations,
         results,

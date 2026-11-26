@@ -64,7 +64,6 @@ export class ArtifactService {
       | "referenceContext"
       | "readEvidence"
       | "readArtifact"
-      | "inputCatalog"
       | "readInput"
       | "readInputs"
     > &
@@ -164,7 +163,11 @@ export class ArtifactService {
               },
             ],
       ),
-      { references: context, readCalculation: calculations.read },
+      {
+        references: context,
+        readCalculation: calculations.read,
+        readSavedCalculation: calculations.readSaved,
+      },
     );
     if (checks.some((check) => !check.passed))
       throw new ArtifactNumberError(checks);
@@ -340,7 +343,9 @@ export class ArtifactService {
           throw new ResearchError("INVALID_ARTIFACT", cause.message, { cause });
         }
       }
-      commits.push(prepareArtifactCommit(content, refs.calculations));
+      commits.push(
+        prepareArtifactCommit(content, refs.calculations, refs.sources),
+      );
     }
     return commits;
   }

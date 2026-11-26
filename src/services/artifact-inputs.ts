@@ -26,7 +26,10 @@ export interface ArtifactNumber {
   artifact: ArtifactRef;
   claim: NumericClaim;
 }
-type RunInputMetadata = Pick<RunReferenceContext, "scope" | "evidence">;
+type RunInputMetadata = Pick<
+  RunReferenceContext,
+  "scope" | "evidence" | "continuedAttempts"
+>;
 function sourceKey(ref: SourceRef): string {
   return JSON.stringify([ref.runId, ref.evidenceId, ref.selector]);
 }
@@ -190,21 +193,27 @@ export class ArtifactInputs {
     const version = this.artifact(ref);
     const content = version.content;
     const refs = artifactReferences(content);
+    const registered: SourceRef[] = [];
+    if (isStageReport(content)) {
+      const metadata = this.metadataFor(ref.runId);
+      const attempts = new Set([version.attempt]);
+      if (content.kind === "analysis" && "publicSearchAsOf" in content.payload)
+        for (const previous of metadata.continuedAttempts(
+          version.taskId,
+          version.attempt,
+        ))
+          attempts.add(previous);
+      for (const entry of metadata.evidence)
+        if (entry.taskId === version.taskId && attempts.has(entry.attempt))
+          registered.push({
+            runId: ref.runId,
+            evidenceId: entry.evidenceId,
+            selector: "/data",
+          });
+    }
     const sources = [
       // Stage notes use their fixed task inputs; this does not assert that a sentence adopted a field.
-      ...(isStageReport(content)
-        ? this.metadataFor(ref.runId)
-            .evidence.filter(
-              (entry) =>
-                entry.taskId === version.taskId &&
-                entry.attempt === version.attempt,
-            )
-            .map((entry) => ({
-              runId: ref.runId,
-              evidenceId: entry.evidenceId,
-              selector: "/data",
-            }))
-        : []),
+      ...registered,
       ...refs.sources,
       ...refs.numbers.flatMap((input) => this.numberSources(input, ref)),
       ...content.claims.flatMap((claim) =>
@@ -258,8 +267,7 @@ export class ArtifactInputs {
   private metadataFor(runId: string): RunInputMetadata {
     let metadata = this.metadata.get(runId);
     if (metadata === undefined) {
-      const { scope, evidence } = this.runs.referenceContext(runId);
-      metadata = { scope, evidence };
+      metadata = this.runs.referenceContext(runId);
       this.metadata.set(runId, metadata);
     }
     return metadata;

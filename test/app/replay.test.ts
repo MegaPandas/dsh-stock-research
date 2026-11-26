@@ -99,7 +99,7 @@ function savedInputs(h: Awaited<ReturnType<typeof quickHost>>, runId: string) {
 }
 
 describe("stock-replay command", () => {
-  it.each(["1", undefined])(
+  it.each(["2", undefined])(
     "rejects replay with valuation engine %s while retaining the source run",
     async (version) => {
       const h = await quickHost(workflowModel().respond);

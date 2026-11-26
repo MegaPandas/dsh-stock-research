@@ -16,6 +16,7 @@ import type { RunAccess } from "../../contracts/run-access.js";
 import type { DataEnvelope } from "../../contracts/data.js";
 import type { CollectionAccess } from "../../contracts/collection.js";
 import type { ResearchData } from "../../contracts/research.js";
+import type { ReplayEvidenceSource } from "../../contracts/replay.js";
 import type { HttpClient } from "../../data/http.js";
 import type { ArtifactService } from "../../services/artifact-submission/index.js";
 import type { DecisionService } from "../../services/decisions.js";
@@ -91,6 +92,7 @@ export interface ResearchRuntime {
     query: string,
     exec: ToolRunContext,
     parent?: Agent,
+    source?: ReplayEvidenceSource,
   ): Promise<DataEnvelope<ResearchData>>;
   approvePublicSearch(
     query: string,
@@ -205,6 +207,7 @@ export class Runtime implements ResearchRuntime {
     query: string,
     exec: ToolRunContext,
     parent?: Agent,
+    source?: ReplayEvidenceSource,
   ): Promise<DataEnvelope<ResearchData>> {
     this.#requireOpen();
     if (!this.publicSearchEnabled)
@@ -219,6 +222,7 @@ export class Runtime implements ResearchRuntime {
       query,
       exec,
       parent,
+      source,
     );
   }
 

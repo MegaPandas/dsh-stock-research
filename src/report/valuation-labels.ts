@@ -87,12 +87,14 @@ const ACTION_LABELS: Record<string, string> = {
 
 function stepLabel(label: string, methodId: ValuationMethodId): string {
   const attributed =
-    /^(.*): (attributable fair value|probability-weighted equity|attributable common equity)$/.exec(
+    /^(.*): (attributable fair value|equity residual|common shareholder proceeds|probability-weighted equity|attributable common equity)$/.exec(
       label,
     );
   if (attributed !== null) {
     const descriptions: Record<string, string> = {
       "attributable fair value": "归属公允价值",
+      "equity residual": "股权残值",
+      "common shareholder proceeds": "普通股股东所得",
       "probability-weighted equity": "概率加权股权价值",
       "attributable common equity": "归属普通股权益",
     };

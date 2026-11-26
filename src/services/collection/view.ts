@@ -16,26 +16,29 @@ export function collectionSummary(
   envelope: DataEnvelope<CollectedTableData>,
 ): CollectionSummary {
   const { data } = envelope;
+  let range: CollectionSummary["range"] = null;
+  let missingValues = 0;
+  for (const { date, values } of data.rows) {
+    if (range === null) range = { from: date, to: date };
+    else {
+      if (date < range.from) range.from = date;
+      if (date > range.to) range.to = date;
+    }
+    for (const value of Object.values(values))
+      if (value === null) missingValues++;
+  }
   return {
     id,
     dataset: envelope.dataset,
     title: data.title,
     recordCount: data.rows.length,
-    range:
-      data.rows.length === 0
-        ? null
-        : { from: data.rows[0]!.date, to: data.rows.at(-1)!.date },
+    range,
     ...(data.interval === undefined ? {} : { interval: data.interval }),
     ...(data.basis === undefined ? {} : { basis: data.basis }),
     quality: {
       stale: envelope.stale,
       historicalKnowledge: envelope.historicalKnowledge,
-      missingValues: data.rows.reduce(
-        (count, row) =>
-          count +
-          Object.values(row.values).filter((value) => value === null).length,
-        0,
-      ),
+      missingValues,
     },
   };
 }

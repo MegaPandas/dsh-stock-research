@@ -205,7 +205,7 @@ describe("pinned replay run inputs", () => {
     const target = context.store.read(runId);
     expect(runId).not.toBe(context.runId);
     expect(target).toMatchObject({
-      stateVersion: 4,
+      stateVersion: 5,
       definition: source.definition,
       scope: source.scope,
       versions: source.versions,

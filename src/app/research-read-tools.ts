@@ -29,31 +29,23 @@ export function createResearchReadTools(
       async execute(value, exec) {
         exec.signal.throwIfAborted();
         const item = object(value, ["runId"]);
-        const view = reads.readRun(text(item.runId, "runId"), exec);
+        const { view, reports } = reads.readRunWithReports(
+          text(item.runId, "runId"),
+          exec,
+        );
         return {
           kind: "run_view",
           view: researchRunView(view),
-          reportCatalog: view.tasks.flatMap(({ outputRefs }) =>
-            outputRefs.flatMap((ref) => {
-              const artifact = reads.readArtifact(ref, exec);
-              if (
-                artifact.content.kind === "collection" ||
-                artifact.content.kind === "digest"
-              )
-                return [];
-              const report = artifact.content.payload.report as
-                AgentReport | undefined;
-              return [
-                {
-                  ref,
-                  taskId: artifact.taskId,
-                  kind: artifact.content.kind,
-                  title: artifact.content.title,
-                  summary: report?.summary ?? null,
-                },
-              ];
-            }),
-          ),
+          reportCatalog: reports.map(({ ref, taskId, content }) => {
+            const report = content.payload.report as AgentReport | undefined;
+            return {
+              ref,
+              taskId,
+              kind: content.kind,
+              title: content.title,
+              summary: report?.summary ?? null,
+            };
+          }),
         };
       },
     }),

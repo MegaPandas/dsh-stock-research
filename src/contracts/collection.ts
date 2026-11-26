@@ -7,7 +7,7 @@ import type {
   ResearchScope,
   SourceRef,
 } from "./data.js";
-import type { QueryCachePolicy } from "./cache.js";
+import type { QueryCacheKey, QueryCachePolicy } from "./cache.js";
 
 export interface CollectionAccess {
   collectNode(
@@ -74,6 +74,8 @@ export interface CollectionTask {
   provider: string;
   enabledBy: readonly string[];
   endpoint?: string;
+  /** Source request inputs that can change the cached table for the same scope. */
+  sourceParameters?: QueryCacheKey["parameters"];
   run(signal?: AbortSignal): Promise<DataEnvelope<CollectedTableData>>;
 }
 

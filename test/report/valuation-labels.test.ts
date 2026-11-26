@@ -150,6 +150,10 @@ const examples = [
     discountRate: 0.1,
     bridge,
   }),
+  request("scenario_dcf_rnpv", {
+    kind: "scenarios",
+    scenarios: [{ label: "Survival", calculationId: "asset", probability: 1 }],
+  }),
   request("sum_of_parts", {
     parts: [
       { label: "Head office business", ownership: 0.5, calculationId: "asset" },

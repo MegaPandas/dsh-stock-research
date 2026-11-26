@@ -9,6 +9,7 @@ import type {
 } from "../../contracts/runs.js";
 import type { ContentRef } from "../../contracts/storage.js";
 import { latestInstruction } from "./control.js";
+import { continuedAttempts } from "./references.js";
 
 export interface PreparedReplay {
   input: OpenRunInput;
@@ -50,6 +51,12 @@ export function prepareReplay(
 ): PreparedReplay {
   requireVersions(source.versions, available);
   const instructions: PreparedReplay["instructions"] = [];
+  const evidenceByTask = new Map<string, ResearchRun["evidence"]>();
+  for (const entry of source.evidence) {
+    const evidence = evidenceByTask.get(entry.taskId);
+    if (evidence === undefined) evidenceByTask.set(entry.taskId, [entry]);
+    else evidence.push(entry);
+  }
   const tasks = source.tasks.map((task) => {
     const latest = task.attempts.at(-1);
     const attempt =
@@ -65,19 +72,28 @@ export function prepareReplay(
         instruction: saved.instruction,
       });
     }
+    const previous = new Set(
+      attempt === null
+        ? []
+        : continuedAttempts(task, latest!).map(({ number }) => number),
+    );
+    const evidence = evidenceByTask.get(task.taskId) ?? [];
+    const sourceRef = ({ evidenceId }: { evidenceId: string }) => ({
+      runId: source.runId,
+      evidenceId,
+      selector: "/data",
+    });
+    const continuedEvidenceRefs = evidence
+      .filter((entry) => previous.has(entry.attempt))
+      .map(sourceRef);
     return {
       taskId: task.taskId,
       attempt,
       outputRefs: task.outputRefs,
-      evidenceRefs: source.evidence
-        .filter(
-          (entry) => entry.taskId === task.taskId && entry.attempt === attempt,
-        )
-        .map((entry) => ({
-          runId: source.runId,
-          evidenceId: entry.evidenceId,
-          selector: "/data",
-        })),
+      evidenceRefs: evidence
+        .filter((entry) => entry.attempt === attempt)
+        .map(sourceRef),
+      ...(continuedEvidenceRefs.length === 0 ? {} : { continuedEvidenceRefs }),
       memoryRefs: source.inputs
         .filter(
           (entry) =>

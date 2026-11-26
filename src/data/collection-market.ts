@@ -239,8 +239,8 @@ function klineTasks(
         const requestedStart =
           window.interval === "1d" ? addDays(end, -180) : start;
         const startDate =
-          window.interval === "1d" && requestedStart < SESSION_DATES.start
-            ? SESSION_DATES.start
+          window.interval === "1d" && requestedStart < SESSION_DATES.CN.start
+            ? SESSION_DATES.CN.start
             : requestedStart;
         const symbol = scope.security.exchange.toLowerCase() + code;
         const period =

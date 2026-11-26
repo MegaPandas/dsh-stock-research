@@ -61,7 +61,7 @@ const riPeriod = (netIncome: number, payoutRatio: number, endDate = end) => ({
   netIssuance: 0,
   otherEquityChanges: 0,
 });
-describe("valuation v2", () => {
+describe("valuation engine", () => {
   it.each([
     { taxRate: -0.1, debtWeight: 0.5 },
     { taxRate: 1.1, debtWeight: 0.5 },

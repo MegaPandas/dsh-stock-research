@@ -15,6 +15,7 @@ import { prepareResearchRole } from "../../src/app/role-preparation/index.js";
 import { RESEARCH_MODELS_INPUT } from "../../src/app/research-models.js";
 import type { DispatchResult } from "../../src/host/dispatch/index.js";
 import { createResearchPlugin } from "../../src/runtime.js";
+import { ArtifactInputs } from "../../src/services/artifact-inputs.js";
 import {
   objectSchema,
   opaqueObjectSchema,
@@ -350,6 +351,61 @@ describe("public role follow-up contract", () => {
       expect(
         h.ctx.stockResearch.runs.readArtifact(receipts[0]!.refs[0]!).content,
       ).toEqual(firstArtifact);
+      const runs = h.ctx.stockResearch.runs;
+      const securityId = input.definition.scope.security.id;
+      const revisedSources = new ArtifactInputs(runs).artifactSources(
+        receipts[1]!.refs[0]!,
+      );
+      expect(
+        revisedSources.map((ref) => runs.readEvidence(ref).request),
+      ).toEqual([
+        {
+          dataset: "research",
+          provider: "dsh-web",
+          securityId,
+          parameters: { query: "first-round query 0" },
+        },
+      ]);
+      const derived = runs.open(
+        "owner",
+        { replay: { runId }, versions: input.versions },
+        "public-replay",
+      );
+      const taskId = "analysis.public";
+      const { attempt } = runs.claim(
+        { runId: derived.runId, identity: "owner" },
+        taskId,
+        "replay-claim",
+      );
+      const captured = runs.replaySnapshot(derived.runId)!.tasks[0]!;
+      expect(captured.continuedEvidenceRefs).toEqual(revisedSources);
+      expect(captured.evidenceRefs).toHaveLength(1);
+      const operation = {
+        runId: derived.runId,
+        taskId,
+        attempt,
+        identity: "owner",
+        sessionId: "offline-copy",
+      };
+      for (const [query, source] of [
+        ["first-round query 0", revisedSources[0]!],
+        ["third-round new search", captured.evidenceRefs[0]!],
+      ] as const) {
+        const ref = runs.replayEvidence(
+          operation,
+          {
+            dataset: "research",
+            provider: "dsh-web",
+            parameters: { query },
+          },
+          query,
+        );
+        expect(runs.readEvidence(ref)).toMatchObject({
+          envelope: { data: { query } },
+          replayedFrom: source,
+        });
+      }
+      expect(nativeSearch).toHaveBeenCalledTimes(2);
       await parent.dispose();
     } finally {
       await h.close();

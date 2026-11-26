@@ -283,6 +283,51 @@ describe("role follow-up in a persistent native child", () => {
     await h.dispatch();
     await expect(h.follow()).rejects.toMatchObject({ code: "STALE_ATTEMPT" });
   });
+
+  it("admits a scheduled replacement after a concurrent redo supersedes the follow-up", async () => {
+    const h = await host();
+    const original = await h.dispatch();
+    const stopping = deferred<void>();
+    const release = deferred<void>();
+    let firstStop = true;
+    h.control.register({
+      async stop() {
+        if (!firstStop) return;
+        firstStop = false;
+        stopping.resolve();
+        await release.promise;
+      },
+      isExecuting: () => false,
+      close: async () => {},
+    });
+    const revised = expect(h.follow()).rejects.toMatchObject({
+      code: "STALE_ATTEMPT",
+    });
+    await stopping.promise;
+    const signal = new AbortController().signal;
+    const scheduled = h.bridge.admitScheduled(
+      h.runId,
+      [{ taskId: "analysis", attempt: 2 }],
+      signal,
+      () =>
+        h.bridge.dispatch(h.parent, h.runId, "analysis", "replacement", signal),
+    );
+    try {
+      await h.control.redo(
+        { runId: h.runId, identity: h.parent.id },
+        "analysis",
+        "supersede-followup",
+      );
+    } finally {
+      release.resolve();
+    }
+    await revised;
+    const replacement = await scheduled;
+    expect(replacement).toMatchObject({ attempt: 2, status: "succeeded" });
+    expect(replacement!.sessionId).not.toBe(original.sessionId);
+    expect(h.runs.readArtifact(original.refs[0]!).attempt).toBe(1);
+  });
+
   it("rejects steering while the next attempt is running and cancellation preserves a sibling", async () => {
     const started = deferred<void>();
     const released = deferred<void>();

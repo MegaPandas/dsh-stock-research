@@ -1,6 +1,6 @@
 import type { ISOTime } from "./data.js";
 
-export const VALUATION_ENGINE_VERSION = "2";
+export const VALUATION_ENGINE_VERSION = "3";
 export const VALUATION_METHODS_INPUT = "stock-research:valuation-methods";
 export const AMOUNT_SCALES = {
   unit: 1,
@@ -150,6 +150,7 @@ export interface ValuationInputs {
         scenarios: {
           label: string;
           probability: number;
+          /** Single common-equity residual after scenario-specific senior claims. */
           calculationId: string;
         }[];
       }

@@ -479,11 +479,11 @@ try {
     ],
     "submit",
   );
-  assert.equal(
-    service.readArtifact(result.refs[0]).content.body,
-    "Package sample",
-  );
-  assert.equal(service.view({ runId }).tasks[0].status, "succeeded");
+  const savedReport = service.readArtifact(result.refs[0]);
+  assert.equal(savedReport.content.body, "Package sample");
+  const { view, reports } = service.readRunWithReports(runId);
+  assert.equal(view.tasks[0].status, "succeeded");
+  assert.deepEqual(reports, [savedReport]);
   const digestSample = openDigestSample(
     service,
     artifactService,

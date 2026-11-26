@@ -10,6 +10,8 @@ import type {
 } from "./workflow.js";
 import type { RunLineage } from "./run-lineage.js";
 
+export const RUN_STATE_VERSION = 5;
+
 export type RunStatus = "active" | "blocked" | "completed" | "cancelled";
 export type TaskStatus =
   "pending" | "running" | "succeeded" | "failed" | "cancelled";
@@ -20,6 +22,7 @@ export interface TaskFailure {
 }
 export interface TaskAttempt {
   number: number;
+  continuedFrom?: number;
   status: "running" | "succeeded" | "failed" | "invalidated" | "cancelled";
   inputRefs: ArtifactRef[];
   outputRefs: ArtifactRef[];
@@ -29,6 +32,10 @@ export interface TaskAttempt {
   startedAt: ISOTime;
   endedAt: ISOTime | null;
   failure: TaskFailure | null;
+}
+export interface RoleContinuation {
+  attempt: number;
+  redoRequestId: string;
 }
 export interface TaskState {
   taskId: string;
@@ -260,7 +267,7 @@ export interface BlockReason extends BlockReasonInput {
   id: string;
 }
 export interface RunState {
-  stateVersion: 4;
+  stateVersion: typeof RUN_STATE_VERSION;
   lineage: RunLineage | null;
   scope: ResearchScope;
   mode: "quick" | "deep";

@@ -29,8 +29,8 @@ export function createUsCollectionTasks(
         provider: "yahoo",
         parameters: {
           startDate:
-            dateBefore(120) < SESSION_DATES.start
-              ? SESSION_DATES.start
+            dateBefore(120) < SESSION_DATES.US.start
+              ? SESSION_DATES.US.start
               : dateBefore(120),
           maxAgeMs: options.freshness.market,
         },
@@ -72,6 +72,7 @@ export function createUsCollectionTasks(
     dataset: request.dataset as CollectionTask["dataset"],
     provider: request.provider,
     enabledBy: [request.provider],
+    sourceParameters: request.parameters,
     async run(signal) {
       const envelope = await readSource(scope, request, signal);
       const source = envelope.data;

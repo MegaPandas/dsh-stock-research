@@ -7,21 +7,36 @@ import type {
 } from "../contracts/artifact-payloads.js";
 import type {
   ArtifactCommitInput,
+  ArtifactDependencies,
   ArtifactInput,
   NumberInput,
 } from "../contracts/artifacts.js";
 import type { ArtifactRef, SourceRef } from "../contracts/data.js";
 
-/** Calculation references come from the producer's business-content validation. */
+/** The producer supplies references adopted by the payload, alongside numeric claims. */
 export function prepareArtifactCommit(
   content: ArtifactInput,
   calculationIds: readonly string[],
+  sources: readonly SourceRef[] = [],
 ): ArtifactCommitInput {
+  const evidence = new Map<
+    string,
+    ArtifactDependencies["evidenceRefs"][number]
+  >();
+  function adopt({ runId, evidenceId }: SourceRef) {
+    evidence.set(JSON.stringify([runId, evidenceId]), { runId, evidenceId });
+  }
+  sources.forEach(adopt);
+  for (const claim of content.claims) {
+    if (claim.kind === "observed") adopt(claim.source);
+    else if (claim.kind === "estimated") claim.evidence.forEach(adopt);
+  }
   return {
     content,
     dependencies: {
       inputRefs: content.inputRefs,
       calculationIds: [...new Set(calculationIds)],
+      evidenceRefs: [...evidence.values()],
     },
   };
 }
