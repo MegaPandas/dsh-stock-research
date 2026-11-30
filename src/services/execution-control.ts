@@ -255,7 +255,7 @@ export class ExecutionControl {
 
   async #controlFailure(runId: string, cause: unknown): Promise<never> {
     try {
-      // Publication can precede a projection/sync error; stop from canonical state.
+      // The manifest can be visible before its directory sync completes.
       await this.#duringStop(runId, null, async () => {
         const cancelled = this.runs.view({ runId }).status === "cancelled";
         await this.#stopTargets(runId, [], cancelled);

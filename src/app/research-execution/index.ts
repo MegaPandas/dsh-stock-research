@@ -5,7 +5,7 @@ import type {
   JobOutcome,
   JobRegistry,
 } from "@deepseek-ai/dsh-jobs";
-import type { RunReader } from "../../contracts/run-access.js";
+import type { RunAccess, RunReader } from "../../contracts/run-access.js";
 import type { CollectionProgress } from "../../contracts/collection.js";
 import type {
   CollectionCounts,
@@ -48,6 +48,7 @@ interface ResearchExecution {
     resolve(outcome: JobOutcome): void;
   };
   publishedProgress?: string;
+  publishedProjectionError?: string | undefined;
   identity?: ResearchIdentity;
   collection?: CollectionCounts;
   outcome?: JobOutcome;
@@ -65,7 +66,7 @@ interface ResearchExecution {
 }
 export interface ResearchExecutionPorts {
   jobs: Pick<JobRegistry, "start" | "get" | "kill">;
-  runs: Pick<RunReader, "view">;
+  runs: Pick<RunReader, "view"> & Pick<RunAccess, "projectionFailure">;
   cancelRun(
     operation: RunOperation,
     requestId: string,
@@ -406,6 +407,19 @@ export class ResearchExecutions {
         type: "research/progress",
         progress,
       });
+    }
+    if (view !== undefined) {
+      const failure = this.ports.runs.projectionFailure(view.runId);
+      const detail =
+        failure === undefined ? undefined : failureDetail(failure.cause);
+      if (detail !== research.publishedProjectionError) {
+        if (failure !== undefined)
+          appendResearchRecord(research.job, {
+            type: "research/message",
+            text: `便利文件同步失败（运行修订 ${failure.revision}）。\n${detail}`,
+          });
+        research.publishedProjectionError = detail;
+      }
     }
     this.#finish(research);
   }

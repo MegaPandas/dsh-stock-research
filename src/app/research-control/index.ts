@@ -2,6 +2,7 @@ import type { Agent } from "@deepseek-ai/dsh-agent";
 import type { ResearchScope } from "../../contracts/data.js";
 import type { ArtifactPayloads } from "../../contracts/artifact-payloads.js";
 import type {
+  RunAccess,
   RunReader,
   RunLifecycle,
   RunChanges,
@@ -81,6 +82,7 @@ export interface ResearchApplicationPorts extends Omit<
     | "readArtifact"
   > &
     Pick<RunLifecycle, "open" | "reviewStage" | "resume"> &
+    Pick<RunAccess, "projectionFailure"> &
     RunChanges;
   operations: Pick<ResearchOperations, "followupTask" | "cancelTask">;
   executeScheduled: ScheduledResearchExecutor;

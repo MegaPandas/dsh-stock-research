@@ -1,4 +1,5 @@
 import { setImmediate } from "node:timers/promises";
+import fs from "node:fs";
 import { join } from "node:path";
 import * as JsonlPersistence from "@deepseek-ai/dsh-session-persistence-jsonl";
 import {
@@ -13,6 +14,7 @@ import type { RunView } from "../../src/contracts/runs.js";
 import type { ResearchHandle } from "../../src/app/research-actions.js";
 import type { ResearchObservationView } from "../../src/app/research-view.js";
 import { isApplicationBusy } from "../../src/app/activity.js";
+import { researchLog } from "../../src/client/research-log.js";
 import {
   quickHost,
   initialInput,
@@ -137,6 +139,77 @@ function until(
     check();
   });
 }
+
+it.each([
+  ["analysis.market", "reports/analysis.market.md"],
+  ["finalize", "report.md"],
+])(
+  "completes the Job when convenience files for %s cannot be published",
+  async (taskId, path) => {
+    const h = await quickHost(workflowModel().respond);
+    cleanups.push(h.close);
+    const failure = Object.assign(
+      new Error("Injected projection access denial"),
+      {
+        code: "EACCES",
+      },
+    );
+    const rename = fs.renameSync;
+    let deniedPath: string | undefined;
+    const spy = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (String(to).endsWith(`/${path}`)) {
+        deniedPath = String(to);
+        throw failure;
+      }
+      return rename(from, to);
+    });
+
+    const handle = await start(h);
+    const job = await settledJob(h, handle);
+    expect(job.status, job.detail).toBe("completed");
+    const observation = await read(h, handle);
+    expect(observation).toMatchObject({
+      job: { status: "completed" },
+      view: { status: "completed" },
+    });
+    const { runId, view } = observation;
+    expect(view!.tasks.find((task) => task.taskId === taskId)).toMatchObject({
+      status: "succeeded",
+    });
+    const { reports } = h.runtime.runs.readRunWithReports(runId!);
+    expect(reports).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          taskId: "analysis.market",
+          content: expect.objectContaining({ kind: "analysis" }),
+        }),
+        expect.objectContaining({
+          taskId: "finalize",
+          content: expect.objectContaining({
+            kind: "report",
+            body: expect.stringContaining("002594"),
+          }),
+        }),
+      ]),
+    );
+    const output = h.ctx.jobs.readAt(job.id, 0, h.outside.agent.id);
+    const log = researchLog(output.chunks.map(({ text }) => text).join(""));
+    expect(
+      log.entries.filter(
+        (entry) =>
+          entry.kind === "message" && entry.text.includes(failure.message),
+      ),
+    ).toEqual([
+      { kind: "message", text: expect.stringContaining("便利文件同步失败") },
+    ]);
+    expect(deniedPath).toEqual(expect.any(String));
+    expect(fs.existsSync(deniedPath!)).toBe(false);
+    spy.mockRestore();
+    h.runtime.runs.repairProjections(runId!);
+    expect(fs.readFileSync(deniedPath!, "utf8").trim()).not.toBe("");
+    expect(h.runtime.runs.projectionFailure(runId!)).toBeUndefined();
+  },
+);
 
 it("returns a detached, idempotent handle and cancels collection through its independent owned control", async () => {
   const paused = gate<AbortSignal>();
