@@ -265,7 +265,7 @@ export class Runtime implements ResearchRuntime {
         "ACCESS_DENIED",
         "A coordinator binding is required.",
       );
-    this.runs.view({ runId });
+    this.runs.readRunView(runId);
     if (!binding.runIds.includes(runId))
       binding.runIds = [...binding.runIds, runId];
   }

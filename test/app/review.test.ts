@@ -6,6 +6,7 @@ import fs from "node:fs";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import type { GenerateOptions, StreamChunk } from "@deepseek-ai/dsh-llm";
+import type { ToolRunContext } from "@deepseek-ai/dsh-tools";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Review from "../../src/review.js";
 import type { ResearchScope } from "../../src/contracts/data.js";
@@ -24,6 +25,10 @@ import {
 } from "../fixtures/quick-host.js";
 import { workflowModel } from "../fixtures/research-workflow.js";
 import { gate, textResponse } from "../fixtures/runtime-host.js";
+import {
+  COMPLETED_V4_RUN_ID,
+  copyCompletedV4Run,
+} from "../fixtures/completed-run.js";
 
 const cleanups: (() => Promise<void>)[] = [];
 function marketResponse(close = 192) {
@@ -142,6 +147,137 @@ async function host(respond: Parameters<typeof quickHost>[0]) {
 }
 
 describe("stock-review through real commands, storage and AgentLoop", () => {
+  it("reads and reviews an unchanged completed v4 run by its original ID", async () => {
+    const runId = COMPLETED_V4_RUN_ID;
+    let manifest = "";
+    let calls = 0;
+    let manifestReads = 0;
+    let readsAtFirstRequest = 0;
+    vi.setSystemTime(new Date("2024-01-04T22:00:00.000Z"));
+    const h = await quickHost(
+      async function* (request) {
+        if (++calls === 1) {
+          readsAtFirstRequest = manifestReads;
+          const { context } = initialInput<{
+            context: {
+              runId: string;
+              originalScope: ResearchScope;
+              referencePrice: { value: number; unit: string };
+              reportCatalog: { id: string; kind: string }[];
+            };
+          }>(request);
+          expect(context).toMatchObject({
+            runId,
+            originalScope: {
+              security: { id: "US:NVDA" },
+              date: "2024-01-03",
+              cutoff: "2024-01-03T22:00:00.000Z",
+            },
+            referencePrice: { value: 100, unit: "USD/share" },
+          });
+          const entry = context.reportCatalog.find(
+            ({ kind }) => kind === "report",
+          )!;
+          yield* toolCall("stock_read_report", {
+            id: entry.id,
+            sections: null,
+          });
+        } else {
+          expect(lastToolResult(request)).toMatchObject({
+            body: expect.stringContaining("基准价格：100 USD/股"),
+          });
+          yield* toolCall("stock_submit", report);
+        }
+      },
+      async (host) => {
+        manifest = copyCompletedV4Run(host.directory);
+      },
+    );
+    cleanups.push(h.close);
+    await h.ctx.plugin(Review, {
+      provider: "runtime-fixture",
+      model: "review",
+    });
+    const snapshot = () =>
+      Object.fromEntries(
+        h.runFiles().flatMap((name) => {
+          const path = join(h.directory, "runs", name);
+          return fs.statSync(path).isFile()
+            ? [[name, fs.readFileSync(path)]]
+            : [];
+        }),
+      );
+    const before = snapshot();
+    expect((await h.execute(`/stock-status ${runId}`))?.result).toMatchObject({
+      kind: "success",
+      text: expect.stringContaining(`运行 ${runId}：completed`),
+    });
+
+    const agent = h.outside.agent;
+    h.runtime.authorizeCoordinatorRun(agent, runId);
+    const signal = new AbortController().signal;
+    expect(h.runtime.reads.readRun(runId, { agent, signal }).status).toBe(
+      "completed",
+    );
+    const readRun = h.ctx.tools.get("stock_read_run", agent)!;
+    expect(
+      await readRun.execute({ runId }, {
+        agent,
+        signal,
+        callId: "read",
+      } as ToolRunContext),
+    ).toMatchObject({
+      view: { runId, status: "completed" },
+      reportCatalog: expect.arrayContaining([
+        {
+          ref: expect.objectContaining({ runId }),
+          taskId: "final",
+          kind: "report",
+          title: "决策报告 US:NVDA",
+          summary: null,
+        },
+      ]),
+    });
+
+    for (const command of [
+      `/stock-resume ${runId} {"resolvedReasonIds":[],"instructions":[]}`,
+      `/stock-redo ${runId} analysis`,
+      `/stock-replay ${runId}`,
+    ])
+      await expect(h.execute(command)).rejects.toMatchObject({
+        code: "VERSION_UNAVAILABLE",
+      });
+
+    const readFile = fs.readFileSync;
+    const read = vi.spyOn(fs, "readFileSync").mockImplementation((...args) => {
+      if (args[0] === manifest) manifestReads++;
+      return readFile(...args);
+    });
+    try {
+      const result = await h.execute(
+        `/stock-review ${runId} 2024-01-04 请复核原研究条件`,
+      );
+      expect(result?.result).toMatchObject({
+        kind: "success",
+        text: expect.stringContaining(report.summary),
+      });
+    } finally {
+      read.mockRestore();
+    }
+    expect(calls).toBe(2);
+    expect(readsAtFirstRequest).toBe(2);
+    const original = h.runtime.runs.readRunView(runId).scope;
+    const memories = h.runtime.memory.recall(
+      { ...original, date: "2024-01-04", cutoff: "2024-01-04T22:00:00.000Z" },
+      { runId, text: null, limit: 10 },
+    );
+    expect(memories.map(({ content }) => content)).toMatchObject([
+      { runId, outcome: report.summary },
+    ]);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(snapshot()).toEqual(before);
+  });
+
   it("repairs an invalid submission in the same Agent and saves one independent memory", async () => {
     let calls = 0;
     let feedback = "";

@@ -18,7 +18,7 @@ export interface RunReadOperations {
 }
 
 export function createRunReadOperations(
-  runs: Pick<RunReader, "view" | "readRunWithReports" | "readArtifact">,
+  runs: Pick<RunReader, "readRunView" | "readRunWithReports" | "readArtifact">,
   bindings: SessionBindings,
 ): RunReadOperations {
   return {
@@ -26,7 +26,7 @@ export function createRunReadOperations(
       caller.signal.throwIfAborted();
       const bound = bindings.require(caller.agent);
       authorizeRun(bound.binding, runId);
-      return runs.view({ runId });
+      return runs.readRunView(runId);
     },
     readRunWithReports(runId, caller) {
       caller.signal.throwIfAborted();

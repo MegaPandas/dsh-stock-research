@@ -73,7 +73,12 @@ export interface ResearchApplicationPorts extends Omit<
 > {
   runs: Pick<
     RunReader,
-    "view" | "readDefinition" | "inputCatalog" | "readInput" | "readArtifact"
+    | "view"
+    | "readRunView"
+    | "readDefinition"
+    | "inputCatalog"
+    | "readInput"
+    | "readArtifact"
   > &
     Pick<RunLifecycle, "open" | "reviewStage" | "resume"> &
     RunChanges;
@@ -480,7 +485,7 @@ export class ResearchApplication implements ResearchActions {
     if (input.kind === "status")
       return {
         kind: "status",
-        view: runs.view(operation),
+        view: runs.readRunView(input.runId),
       };
     if (input.kind === "cancel") {
       if (this.#executions.ownerOf(input.runId) === undefined)

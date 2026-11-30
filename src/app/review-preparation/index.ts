@@ -16,7 +16,7 @@ import { createReviewTools } from "./tools.js";
 export interface ReviewRequestPorts {
   runs: Pick<
     RunReader,
-    "view" | "readArtifact" | "readEvidence" | "readInputs" | "referenceContext"
+    "readArtifact" | "readEvidence" | "readInputs" | "referenceContext"
   >;
   memory: ReviewSessionPorts["memory"];
   queryReturns: QueryMemoryReturns;
@@ -39,13 +39,10 @@ export function prepareReviewRequest(
 ): PreparedReview {
   signal.throwIfAborted();
   const inputs = new ArtifactInputs(ports.runs);
-  const currentRefs = ports.runs
-    .view({ runId: input.runId })
-    .tasks.flatMap(({ outputRefs }) => outputRefs);
   const reports = inputs
-    .closure(currentRefs)
+    .closure(input.outputRefs)
     .filter(({ content }) => content.kind !== "collection");
-  const currentReports = currentRefs.map((ref) => inputs.artifact(ref));
+  const currentReports = input.outputRefs.map((ref) => inputs.artifact(ref));
   const reader = createReportReader(reports, []);
   const selectedDecision =
     currentReports.find(({ content }) => content.kind === "decision") ??

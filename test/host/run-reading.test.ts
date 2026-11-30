@@ -32,7 +32,7 @@ it("reads a typed run id and fixed artifact reference through the host capabilit
 
 it("rejects unbound objects and unauthorized runs before storage access", () => {
   const c = setup();
-  const view = vi.spyOn(c.runs, "view");
+  const view = vi.spyOn(c.runs, "readRunView");
   const read = vi.spyOn(c.runs, "readArtifact");
   for (const agent of [undefined, { id: c.caller.agent.id } as Agent]) {
     const caller = { ...c.caller, agent };
@@ -56,7 +56,7 @@ it("rejects unbound objects and unauthorized runs before storage access", () => 
 it("checks cancellation before bindings or storage for direct host calls", () => {
   const c = setup();
   const require = vi.spyOn(c.bindings, "require");
-  const view = vi.spyOn(c.runs, "view");
+  const view = vi.spyOn(c.runs, "readRunView");
   const read = vi.spyOn(c.runs, "readArtifact");
   const reason = new Error("stop reading");
   const caller = { signal: AbortSignal.abort(reason) };

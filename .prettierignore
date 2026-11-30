@@ -1,0 +1,2 @@
+# Preserve JSON written by the v4 runtime for compatibility tests.
+test/fixtures/completed-run-v4/

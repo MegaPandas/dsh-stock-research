@@ -39,7 +39,7 @@ export class MemoryService implements MemoryAccess {
     >,
     private readonly runs: Pick<
       RunReader,
-      "view" | "readArtifact" | "readEvidence" | "readInput"
+      "readRunView" | "readArtifact" | "readEvidence" | "readInput"
     > &
       Pick<
         RunCommands,
@@ -72,7 +72,7 @@ export class MemoryService implements MemoryAccess {
       JSON.stringify([scope, requestId]),
       request,
       async (active) => {
-        const linked = this.runs.view(bound);
+        const linked = this.runs.readRunView(bound.runId);
         if (linked.scope.security.id !== bound.scope.security.id)
           throw new ResearchError(
             "ACCESS_DENIED",

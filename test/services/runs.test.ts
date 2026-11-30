@@ -814,17 +814,21 @@ describe("run service transactions", () => {
       runId,
       mode: "quick",
       status: "completed",
-      scope: { security: { symbol: "NVDA" }, date: "2024-06-30" },
+      scope: { security: { symbol: "NVDA" }, date: "2024-01-03" },
       readyTasks: [],
     });
     const history = service.readRunWithReports(runId);
     expect(history.view).toEqual(view);
     expect(history.reports.map(({ content }) => content.kind)).toEqual([
       "analysis",
+      "risk",
+      "decision_draft",
       "decision",
       "report",
     ]);
-    expect(history.reports.at(-1)?.content.body).toBe("report body");
+    expect(history.reports.at(-1)?.content.body).toContain(
+      "基准价格：100 USD/股",
+    );
 
     for (const execute of [
       () =>
