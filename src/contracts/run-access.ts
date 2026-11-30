@@ -74,6 +74,8 @@ export interface RunReferenceContext {
 
 export interface RunReader {
   view(operation: Pick<RunOperation, "runId">): RunView;
+  /** Read status, including completed research from supported historical versions. */
+  readRunView(runId: string): RunView;
   readRunWithReports(runId: string): {
     view: RunView;
     reports: ArtifactVersion[];

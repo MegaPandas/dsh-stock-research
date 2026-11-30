@@ -1,7 +1,16 @@
 import { isDeepStrictEqual } from "node:util";
 import { ResearchError } from "../../contracts/errors.js";
-import { RUN_STATE_VERSION, type ResearchRun } from "../../contracts/runs.js";
+import {
+  COMPLETED_RESEARCH_VERSION,
+  RUN_STATE_VERSION,
+  type CompletedResearch,
+  type ResearchRun,
+  type RunView,
+  type TaskAttempt,
+  type TaskState,
+} from "../../contracts/runs.js";
 import type { RunDefinition } from "../../contracts/workflow.js";
+import type { ArtifactRef } from "../../contracts/data.js";
 import { validateRunDefinition } from "../definition.js";
 import { ARTIFACT_KINDS } from "../../contracts/artifacts.js";
 import { COLLECTION_NODES } from "../../contracts/collection.js";
@@ -85,6 +94,23 @@ function scope(value: unknown, field: string): void {
   string(scope.date, `${field}.date`);
   string(scope.cutoff, `${field}.cutoff`);
 }
+function lineage(value: unknown, runId: unknown): void {
+  if (value === null) return;
+  const saved = object(value, "lineage");
+  string(saved.sourceRunId, "lineage.sourceRunId");
+  if (saved.sourceRunId === runId)
+    invalid("lineage cannot reference the same run");
+  positive(saved.sourceRevision, "lineage.sourceRevision");
+  inputRef(saved.snapshotRef, "lineage.snapshotRef");
+}
+function stageDefinition(value: unknown): void {
+  const stage = object(value, "stage");
+  string(stage.id, "stage.id");
+  strings(stage.taskIds, "stage.taskIds");
+  strings(stage.beforeTasks, "stage.beforeTasks");
+  if (stage.dispatch !== undefined)
+    oneOf(stage.dispatch, ["together"], "stage.dispatch");
+}
 function definition(value: unknown): RunDefinition {
   const definition = object(value, "definition");
   scope(definition.scope, "definition.scope");
@@ -136,16 +162,9 @@ function definition(value: unknown): RunDefinition {
         invalid("data requirement.requiredForDecision");
     }
   }
-  if (definition.stages !== undefined) {
-    for (const value of array(definition.stages, "definition.stages")) {
-      const stage = object(value, "stage");
-      string(stage.id, "stage.id");
-      strings(stage.taskIds, "stage.taskIds");
-      strings(stage.beforeTasks, "stage.beforeTasks");
-      if (stage.dispatch !== undefined)
-        oneOf(stage.dispatch, ["together"], "stage.dispatch");
-    }
-  }
+  if (definition.stages !== undefined)
+    for (const value of array(definition.stages, "definition.stages"))
+      stageDefinition(value);
   const result = definition as unknown as RunDefinition;
   try {
     validateRunDefinition(result);
@@ -188,6 +207,129 @@ function stageReview(value: unknown, field: string): void {
   string(review.recordedAt, `${field}.recordedAt`);
   string(review.requestId, `${field}.requestId`);
 }
+function blockReasons(value: unknown): void {
+  for (const entry of array(value, "blockReasons")) {
+    const reason = object(entry, "block reason");
+    string(reason.id, "block reason.id");
+    nullableString(reason.taskId, "block reason.taskId");
+    if (reason.attempt !== null)
+      positive(reason.attempt, "block reason.attempt");
+    failure(reason, "block reason");
+  }
+}
+
+export type RunViewSource = Pick<
+  RunView,
+  "runId" | "lineage" | "status" | "blockReasons" | "stageReviews"
+> & {
+  definition: Pick<RunDefinition, "scope" | "mode" | "stages">;
+  tasks: (Pick<TaskState, "taskId" | "status" | "outputRefs"> & {
+    attempts: Pick<TaskAttempt, "failure">[];
+  })[];
+  artifacts: { ref: ArtifactRef; kind: string }[];
+};
+
+/** v4 and pre-archive v5 share these historical fields. */
+export function legacyCompletedRun(
+  value: unknown,
+): (RunViewSource & { status: "completed" }) | undefined {
+  const run = object(value, "run");
+  if (
+    run.status !== "completed" ||
+    (run.stateVersion !== 4 && run.stateVersion !== 5)
+  )
+    return undefined;
+  string(run.completedAt, "completedAt");
+  lineage(run.lineage, run.runId);
+  const definition = object(run.definition, "definition");
+  scope(definition.scope, "definition.scope");
+  oneOf(definition.mode, ["quick", "deep"], "definition.mode");
+  const taskIds = new Set<string>();
+  for (const value of array(run.tasks, "tasks")) {
+    const task = object(value, "task");
+    string(task.taskId, "task.taskId");
+    if (taskIds.has(task.taskId)) invalid("duplicate task state");
+    taskIds.add(task.taskId);
+    oneOf(task.status, ["succeeded"], "task.status");
+    const attempts = array(task.attempts, "task.attempts");
+    const latest = object(attempts.at(-1), "latest attempt");
+    if (latest.failure !== null) failure(latest.failure, "attempt.failure");
+    artifactRefs(task.outputRefs, "task.outputRefs");
+  }
+  for (const value of array(run.artifacts, "artifacts")) {
+    const artifact = object(value, "artifact");
+    artifactRef(artifact.ref, "artifact.ref");
+    string(artifact.kind, "artifact.kind");
+  }
+  if (definition.stages !== undefined) {
+    for (const value of array(definition.stages, "definition.stages")) {
+      stageDefinition(value);
+      const stage = value as NonNullable<RunDefinition["stages"]>[number];
+      if (
+        [...stage.taskIds, ...stage.beforeTasks].some((id) => !taskIds.has(id))
+      )
+        invalid("stage refers to an unknown task");
+    }
+    for (const value of array(run.stageReviews, "stageReviews"))
+      stageReview(value, "stage review");
+  }
+  blockReasons(run.blockReasons);
+  return value as RunViewSource & { status: "completed" };
+}
+
+export function assertCompletedResearch(
+  value: unknown,
+  runId: string,
+): asserts value is CompletedResearch {
+  const record = object(value, "completedResearch");
+  if (record.version !== COMPLETED_RESEARCH_VERSION)
+    throw new ResearchError(
+      "VERSION_UNAVAILABLE",
+      `Unsupported completed research version: ${String(record.version)}`,
+    );
+  const view = object(record.view, "completedResearch.view");
+  if (view.runId !== runId)
+    invalid("completed research belongs to another run");
+  oneOf(view.status, ["completed"], "completedResearch.view.status");
+  lineage(view.lineage, runId);
+  scope(view.scope, "completedResearch.view.scope");
+  oneOf(view.mode, ["quick", "deep"], "completedResearch.view.mode");
+  if (array(view.readyTasks, "readyTasks").length !== 0)
+    invalid("completed research has ready tasks");
+  for (const value of array(view.tasks, "tasks")) {
+    const task = object(value, "task");
+    string(task.taskId, "task.taskId");
+    oneOf(task.status, ["succeeded"], "task.status");
+    positive(task.attempt, "task.attempt");
+    if (task.failure !== null) failure(task.failure, "task.failure");
+    artifactRefs(task.outputRefs, "task.outputRefs");
+  }
+  if (view.currentDigest !== null)
+    artifactRef(view.currentDigest, "currentDigest");
+  blockReasons(view.blockReasons);
+  if (view.stages !== undefined)
+    for (const value of array(view.stages, "stages")) {
+      stageDefinition(value);
+      const stage = object(value, "stage");
+      if (stage.readyForReview !== false || typeof stage.accepted !== "boolean")
+        invalid("completed research stage status");
+      artifactRefs(stage.refs, "stage.refs");
+      if (stage.latestReview !== undefined)
+        stageReview(stage.latestReview, "stage.latestReview");
+    }
+  if (view.stageReviews !== undefined)
+    for (const value of array(view.stageReviews, "stageReviews"))
+      stageReview(value, "stage review");
+  for (const value of array(
+    record.reportRefs,
+    "completedResearch.reportRefs",
+  )) {
+    artifactRef(value, "completedResearch.reportRefs");
+    if (object(value, "report ref").runId !== runId)
+      invalid("completed research report belongs to another run");
+  }
+}
+
 function receipt(value: unknown): void {
   const receipt = object(value, "receipt");
   string(receipt.scope, "receipt.scope");
@@ -290,14 +432,7 @@ export function assertStoredRun(value: unknown): asserts value is ResearchRun {
       "VERSION_UNAVAILABLE",
       `Unsupported run state version: ${String(run.stateVersion)}`,
     );
-  if (run.lineage !== null) {
-    const lineage = object(run.lineage, "lineage");
-    string(lineage.sourceRunId, "lineage.sourceRunId");
-    if (lineage.sourceRunId === run.runId)
-      invalid("lineage cannot reference the same run");
-    positive(lineage.sourceRevision, "lineage.sourceRevision");
-    inputRef(lineage.snapshotRef, "lineage.snapshotRef");
-  }
+  lineage(run.lineage, run.runId);
   const savedDefinition = definition(run.definition);
   scope(run.scope, "scope");
   oneOf(run.mode, ["quick", "deep"], "mode");
@@ -479,12 +614,5 @@ export function assertStoredRun(value: unknown): asserts value is ResearchRun {
   string(run.createdAt, "createdAt");
   string(run.updatedAt, "updatedAt");
   nullableString(run.completedAt, "completedAt");
-  for (const value of array(run.blockReasons, "blockReasons")) {
-    const reason = object(value, "block reason");
-    string(reason.id, "block reason.id");
-    nullableString(reason.taskId, "block reason.taskId");
-    if (reason.attempt !== null)
-      positive(reason.attempt, "block reason.attempt");
-    failure(reason, "block reason");
-  }
+  blockReasons(run.blockReasons);
 }

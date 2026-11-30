@@ -16,6 +16,10 @@ import { createRunService } from "../../src/services/run/index.js";
 import type { RunAccess } from "../../src/contracts/run-access.js";
 import { RunStore } from "../../src/runs/store.js";
 import { DataRoot } from "../../src/storage/data-root.js";
+import {
+  COMPLETED_V4_RUN_ID,
+  copyCompletedV4Run,
+} from "../fixtures/completed-run.js";
 import { US_SECURITY } from "../fixtures/market.js";
 
 const directories: string[] = [];
@@ -287,6 +291,9 @@ describe("run service transactions", () => {
       const code =
         problem === "json" ? "STORAGE_FAILED" : "VERSION_UNAVAILABLE";
       expect(() => reopened.service.view(bad)).toThrowError(
+        expect.objectContaining({ code }),
+      );
+      expect(() => reopened.service.readRunView(bad.runId)).toThrowError(
         expect.objectContaining({ code }),
       );
       expect(() => reopened.service.open("owner", input(), "bad")).toThrowError(
@@ -746,6 +753,17 @@ describe("run service transactions", () => {
       readyTasks: [],
       currentDigest: expect.objectContaining({ runId, revision: 1 }),
     });
+    expect(saved.completedResearch).toMatchObject({
+      version: 1,
+      view: service.view({ runId }),
+    });
+    const { view, reports } = service.readRunWithReports(runId);
+    expect(view).toEqual(service.view({ runId }));
+    expect(reports.map(({ content }) => content.kind)).toEqual([
+      "analysis",
+      "decision",
+      "report",
+    ]);
     const directory = runDirectory(path, runId);
     expect(
       JSON.parse(fs.readFileSync(join(directory, "decision.json"), "utf8")),
@@ -780,6 +798,83 @@ describe("run service transactions", () => {
     ).toThrowError(expect.objectContaining({ code: "TASK_NOT_READY" }));
     service.repairProjections(runId);
     expect(store.read(runId)).toEqual(saved);
+  });
+
+  it("reads a completed v4 run by its original ID and preserves its execution version", () => {
+    const path = fs.mkdtempSync(join(tmpdir(), "dsh-completed-v4-"));
+    directories.push(path);
+    const manifest = copyCompletedV4Run(path);
+    const original = fs.readFileSync(manifest, "utf8");
+    const { service } = setup(path);
+    const runId = COMPLETED_V4_RUN_ID;
+    const operation = { runId, identity: "coordinator" };
+
+    const view = service.readRunView(runId);
+    expect(view).toMatchObject({
+      runId,
+      mode: "quick",
+      status: "completed",
+      scope: { security: { symbol: "NVDA" }, date: "2024-06-30" },
+      readyTasks: [],
+    });
+    const history = service.readRunWithReports(runId);
+    expect(history.view).toEqual(view);
+    expect(history.reports.map(({ content }) => content.kind)).toEqual([
+      "analysis",
+      "decision",
+      "report",
+    ]);
+    expect(history.reports.at(-1)?.content.body).toBe("report body");
+
+    for (const execute of [
+      () =>
+        service.resume(
+          operation,
+          { resolvedReasonIds: [], instructions: [] },
+          "resume",
+        ),
+      () => service.redo(operation, "analysis", "redo"),
+      () => service.readDefinition(runId),
+      () => service.replaySnapshot(runId),
+    ])
+      expect(execute).toThrowError(
+        expect.objectContaining({ code: "VERSION_UNAVAILABLE" }),
+      );
+    expect(fs.readFileSync(manifest, "utf8")).toBe(original);
+  });
+
+  it("reads the published history independently of the execution state schema", () => {
+    const { service, path } = setup();
+    const { runId } = service.open("coordinator", input(), "open");
+    service.finalize(
+      readyFinal(service, runId),
+      prepareArtifactCommit(
+        artifact("decision", {
+          payload: { rating: "buy", rationale: "Evidence" },
+        }),
+        [],
+      ),
+      prepareArtifactCommit(artifact("report"), []),
+      "final",
+    );
+    const expected = service.readRunWithReports(runId);
+    const manifest = join(runDirectory(path, runId), "manifest.json");
+    const saved: Record<string, unknown> = JSON.parse(
+      fs.readFileSync(manifest, "utf8"),
+    );
+    const completedResearch = saved.completedResearch;
+    delete saved.completedResearch;
+    fs.writeFileSync(manifest, JSON.stringify(saved));
+    expect(service.readRunWithReports(runId)).toEqual(expected);
+
+    for (const field of ["definition", "tasks", "artifacts"])
+      delete saved[field];
+    fs.writeFileSync(
+      manifest,
+      JSON.stringify({ ...saved, completedResearch, stateVersion: 999 }),
+    );
+    expect(service.readRunView(runId)).toEqual(expected.view);
+    expect(service.readRunWithReports(runId)).toEqual(expected);
   });
 
   it("leaves no success receipt on manifest rename failure and permits the same request to retry", () => {

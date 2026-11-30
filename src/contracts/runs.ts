@@ -11,6 +11,7 @@ import type {
 import type { RunLineage } from "./run-lineage.js";
 
 export const RUN_STATE_VERSION = 5;
+export const COMPLETED_RESEARCH_VERSION = 1;
 
 export type RunStatus = "active" | "blocked" | "completed" | "cancelled";
 export type TaskStatus =
@@ -268,6 +269,7 @@ export interface BlockReason extends BlockReasonInput {
 }
 export interface RunState {
   stateVersion: typeof RUN_STATE_VERSION;
+  completedResearch?: CompletedResearch;
   lineage: RunLineage | null;
   scope: ResearchScope;
   mode: "quick" | "deep";
@@ -305,4 +307,11 @@ export interface RunView {
   blockReasons: BlockReason[];
   stages?: StageView[];
   stageReviews?: StageReview[];
+}
+
+/** Read-only record published with the final artifacts. */
+export interface CompletedResearch {
+  version: typeof COMPLETED_RESEARCH_VERSION;
+  view: RunView & { status: "completed" };
+  reportRefs: ArtifactRef[];
 }

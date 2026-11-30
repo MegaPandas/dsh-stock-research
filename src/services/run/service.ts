@@ -6,6 +6,7 @@ import type {
 } from "../../contracts/run-access.js";
 import type { ValuationCalculation } from "../../contracts/valuation.js";
 import {
+  COMPLETED_RESEARCH_VERSION,
   RUN_STATE_VERSION,
   type ValuationCalculationRegistration,
 } from "../../contracts/runs.js";
@@ -38,6 +39,7 @@ import type {
   CancelTaskInput,
   CancelTaskResult,
   ClaimResult,
+  CompletedResearch,
   OpenRunInput,
   ReceiptAction,
   ResearchRun,
@@ -82,7 +84,12 @@ import type {
 } from "../../contracts/task-data.js";
 import type { RunStore } from "../../runs/store.js";
 import { validateRunDefinition } from "../definition.js";
-import { assertStoredRun } from "./state.js";
+import {
+  assertCompletedResearch,
+  assertStoredRun,
+  legacyCompletedRun,
+  type RunViewSource,
+} from "./state.js";
 import { referenceContext } from "./references.js";
 import {
   blockRun,
@@ -157,7 +164,7 @@ function equalRefs(
     right.every((ref) => keys.has(artifactKey(ref)))
   );
 }
-function stageView(run: ResearchRun, stage: StageDefinition): StageView {
+function stageView(run: RunViewSource, stage: StageDefinition): StageView {
   const tasks = stage.taskIds.map((id) => taskState(run, id));
   const refs = tasks.flatMap((task) => task.outputRefs);
   const complete = tasks.every((task) => task.status === "succeeded");
@@ -182,6 +189,75 @@ function stageView(run: ResearchRun, stage: StageDefinition): StageView {
     ...(latestReview === undefined ? {} : { latestReview }),
   };
 }
+
+function runView<Status extends RunView["status"]>(
+  run: RunViewSource & { status: Status },
+  readyTasks: string[],
+): RunView & { status: Status } {
+  const currentRefs = new Set(
+    run.tasks.flatMap((task) => task.outputRefs.map(artifactKey)),
+  );
+  const digest = run.artifacts.findLast(
+    (artifact) =>
+      artifact.kind === "digest" && currentRefs.has(artifactKey(artifact.ref)),
+  );
+  return {
+    runId: run.runId,
+    lineage: run.lineage,
+    scope: run.definition.scope,
+    mode: run.definition.mode,
+    status: run.status,
+    readyTasks,
+    tasks: run.tasks.map((task) => ({
+      taskId: task.taskId,
+      status: task.status,
+      attempt: task.attempts.length,
+      outputRefs: task.outputRefs,
+      failure: task.attempts.at(-1)?.failure ?? null,
+    })),
+    currentDigest: digest?.ref ?? null,
+    blockReasons: run.blockReasons,
+    ...(run.definition.stages === undefined
+      ? {}
+      : {
+          stages: run.definition.stages.map((stage) => stageView(run, stage)),
+          stageReviews: run.stageReviews!,
+        }),
+  };
+}
+
+function businessReportRefs(run: RunViewSource): ArtifactRef[] {
+  const hidden = new Set(
+    run.artifacts
+      .filter(({ kind }) => kind === "collection" || kind === "digest")
+      .map(({ ref }) => artifactKey(ref)),
+  );
+  return run.tasks.flatMap(({ outputRefs }) =>
+    outputRefs.filter((ref) => !hidden.has(artifactKey(ref))),
+  );
+}
+
+function completedResearch(
+  run: RunViewSource & { status: "completed" },
+): CompletedResearch {
+  return {
+    version: COMPLETED_RESEARCH_VERSION,
+    view: runView(run, []),
+    reportRefs: businessReportRefs(run),
+  };
+}
+
+function readCompletedResearch(
+  run: ResearchRun,
+): CompletedResearch | undefined {
+  if (run.completedResearch !== undefined) {
+    assertCompletedResearch(run.completedResearch, run.runId);
+    return run.completedResearch;
+  }
+  const legacy = legacyCompletedRun(run);
+  return legacy === undefined ? undefined : completedResearch(legacy);
+}
+
 function findReceipt(
   run: ResearchRun,
   scope: string,
@@ -371,69 +447,42 @@ export class RunService implements RunAccess {
   }
 
   view(operation: Pick<RunOperation, "runId">): RunView {
-    return this.runView(this.read(operation.runId));
+    return this.executionView(this.read(operation.runId));
+  }
+
+  readRunView(runId: string): RunView {
+    const run = this.store.read(runId);
+    return (
+      readCompletedResearch(run)?.view ?? this.executionView(this.restore(run))
+    );
   }
 
   readRunWithReports(runId: string): {
     view: RunView;
     reports: ArtifactVersion[];
   } {
-    return this.inspect(runId, (run, contents) => {
-      const view = this.runView(run);
-      const hidden = new Set(
-        run.artifacts
-          .filter(({ kind }) => kind === "collection" || kind === "digest")
-          .map(({ ref }) => artifactKey(ref)),
-      );
+    return this.store.inspect(runId, (run, contents) => {
+      const completed = readCompletedResearch(run);
+      const { view, reportRefs } = completed ?? {
+        view: this.executionView(this.restore(run)),
+        reportRefs: businessReportRefs(run),
+      };
       const reports = contents.readContents<ArtifactVersion>(
-        view.tasks.flatMap(({ outputRefs }) =>
-          outputRefs
-            .filter((ref) => !hidden.has(artifactKey(ref)))
-            .map(({ artifactId, revision }) => ({
-              kind: "artifact",
-              id: artifactId,
-              revision,
-            })),
-        ),
+        reportRefs.map(({ artifactId, revision }) => ({
+          kind: "artifact",
+          id: artifactId,
+          revision,
+        })),
       );
       return { view, reports };
     });
   }
 
-  private runView(run: ResearchRun): RunView {
-    const currentRefs = new Set(
-      run.tasks.flatMap((task) => task.outputRefs.map(artifactKey)),
+  private executionView(run: ResearchRun): RunView {
+    return runView(
+      run,
+      run.tasks.filter((task) => ready(run, task)).map((task) => task.taskId),
     );
-    const digest = run.artifacts.findLast(
-      (artifact) =>
-        artifact.kind === "digest" &&
-        currentRefs.has(artifactKey(artifact.ref)),
-    );
-    return {
-      runId: run.runId,
-      lineage: run.lineage,
-      scope: run.definition.scope,
-      mode: run.definition.mode,
-      status: run.status,
-      readyTasks: run.tasks
-        .filter((task) => ready(run, task))
-        .map((task) => task.taskId),
-      tasks: run.tasks.map((task) => ({
-        taskId: task.taskId,
-        status: task.status,
-        attempt: task.attempts.length,
-        outputRefs: task.outputRefs,
-        failure: task.attempts.at(-1)?.failure ?? null,
-      })),
-      currentDigest: digest?.ref ?? null,
-      blockReasons: run.blockReasons,
-      ...(run.definition.stages === undefined
-        ? {}
-        : {
-            stages: run.definition.stages.map((stage) => stageView(run, stage)),
-            stageReviews: run.stageReviews!,
-          }),
-    };
   }
 
   reviewStage(
@@ -1386,6 +1435,10 @@ export class RunService implements RunAccess {
         if (finalize) {
           run.status = "completed";
           run.completedAt = run.updatedAt;
+          run.completedResearch = completedResearch({
+            ...run,
+            status: "completed",
+          });
         }
         return {
           runId: run.runId,

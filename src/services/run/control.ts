@@ -16,12 +16,14 @@ import type {
   TaskFailure,
   TaskInstructionSnapshot,
   TaskOperation,
-  TaskState,
 } from "../../contracts/runs.js";
 import type { ContentWriter } from "../../contracts/storage.js";
 import { affectedTaskIds } from "./dependencies.js";
 
-export function taskState(run: ResearchRun, taskId: string): TaskState {
+export function taskState<Task extends { taskId: string }>(
+  run: { runId: string; tasks: readonly Task[] },
+  taskId: string,
+): Task {
   const task = run.tasks.find((task) => task.taskId === taskId);
   if (task === undefined)
     throw new ResearchError(
