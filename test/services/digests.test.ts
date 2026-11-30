@@ -426,16 +426,17 @@ describe("DigestService", () => {
     vi.spyOn(c.store, "syncProjections").mockImplementationOnce(() => {
       throw failure;
     });
-    await expect(
-      service.makeDigest(c.operation, "digest", "make"),
-    ).rejects.toBe(failure);
+    const result = await service.makeDigest(c.operation, "digest", "make");
     expect(task(c).status).toBe("succeeded");
     const saved = task(c).outputRefs;
+    expect(result.refs).toEqual(saved);
+    expect(c.runs.projectionFailure(c.operation.runId)?.cause).toBe(failure);
     expect(
       (await service.makeDigest(c.operation, "digest", "make")).refs,
     ).toEqual(saved);
     expect(generate).toHaveBeenCalledTimes(1);
     expect(task(c).failure).toBeNull();
+    expect(c.runs.projectionFailure(c.operation.runId)).toBeUndefined();
   });
   it("forwards abort and waits for the cooperative callback before ending the attempt", async () => {
     const c = setup();

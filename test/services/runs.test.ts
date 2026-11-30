@@ -971,24 +971,25 @@ describe("run service transactions", () => {
       if (String(args[1]).endsWith("/reports/analysis.md")) throw failure;
       rename(...args);
     });
-    expect(
-      caught(() =>
-        service.commitArtifact(
-          op,
-          [prepareArtifactCommit(artifact("analysis"), [])],
-          "submit",
-        ),
-      ),
-    ).toMatchObject({ code: "STORAGE_FAILED", cause: failure });
-    vi.restoreAllMocks();
+    const contents = [artifact("analysis")];
+    const artifacts = contents.map((content) =>
+      prepareArtifactCommit(content, []),
+    );
+    const result = service.commitArtifact(op, artifacts, "submit");
     const saved = store.read(runId);
     expect(saved.tasks[0]!.status).toBe("succeeded");
-    const result = service.commitArtifact(
-      op,
-      [prepareArtifactCommit(artifact("analysis"), [])],
-      "submit",
-    );
     expect(result.refs).toEqual(saved.tasks[0]!.outputRefs);
+    expect(service.projectionFailure(runId)).toMatchObject({
+      revision: saved.revision,
+      cause: { code: "STORAGE_FAILED", cause: failure },
+    });
+    expect(service.artifactForCall(op, contents, "submit")).toEqual(result);
+    expect(caught(() => service.repairProjections(runId))).toBe(
+      service.projectionFailure(runId)?.cause,
+    );
+    vi.restoreAllMocks();
+    expect(service.commitArtifact(op, artifacts, "submit")).toEqual(result);
+    expect(service.projectionFailure(runId)).toBeUndefined();
     expect(store.read(runId)).toEqual(saved);
     expect(
       fs.readFileSync(

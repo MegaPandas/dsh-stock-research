@@ -304,18 +304,16 @@ describe("DispatchBridge with real DSH spawn and research services", () => {
       expect(
         h.ctx.agents.get(SessionId(String(options.sessionId))),
       ).toBeUndefined();
+      expect(stopped).toMatchObject({
+        status: "fulfilled",
+        value: { stopAttempts: [] },
+      });
       if (
         method === "redo-publish-failure" ||
         method === "cancel-task-publish-failure"
       ) {
-        expect(stopped).toMatchObject({
-          status: "rejected",
-          reason: { code: "STORAGE_FAILED", cause: failure },
-        });
-      } else {
-        expect(stopped).toMatchObject({
-          status: "fulfilled",
-          value: { stopAttempts: [] },
+        expect(h.runs.projectionFailure(h.runId)).toMatchObject({
+          cause: { code: "STORAGE_FAILED", cause: failure },
         });
       }
     },

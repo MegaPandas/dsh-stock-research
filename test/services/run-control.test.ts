@@ -1179,10 +1179,7 @@ describe("run control transactions", () => {
         if (String(file) === view) throw failure;
         unlink(file);
       });
-      expect(caught(control)).toMatchObject({
-        code: "STORAGE_FAILED",
-        cause: failure,
-      });
+      const result = control();
       vi.restoreAllMocks();
       const saved = store.read(runId);
       expect(saved.tasks[0]!.status).toBe(
@@ -1190,7 +1187,12 @@ describe("run control transactions", () => {
       );
       expect(observed).toEqual([action === "redo" ? "pending" : "cancelled"]);
       expect(fs.existsSync(view)).toBe(true);
-      control();
+      expect(service.projectionFailure(runId)).toMatchObject({
+        revision: saved.revision,
+        cause: { code: "STORAGE_FAILED", cause: failure },
+      });
+      expect(control()).toEqual(result);
+      expect(service.projectionFailure(runId)).toBeUndefined();
       expect(store.read(runId)).toEqual(saved);
       expect(fs.existsSync(view)).toBe(false);
       expect(observed).toHaveLength(1);

@@ -203,6 +203,7 @@ export type {
   RunChanges,
   RunCommands,
   RunLifecycle,
+  RunProjectionFailure,
   RunReader,
   RunReferenceAttempt,
   RunReferenceContext,

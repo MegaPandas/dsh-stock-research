@@ -226,6 +226,7 @@ describe("collection tasks in canonical runs", () => {
 
   it("atomically fixes one shared capture, replays its request and reads it after restart without report projections", async () => {
     const h = setup();
+    const syncProjections = vi.spyOn(h.store, "syncProjections");
     const held = h.pause();
     const published: { status: string; refs: number }[] = [];
     const release = h.runs.subscribe(h.operation.runId, () =>
@@ -252,6 +253,7 @@ describe("collection tasks in canonical runs", () => {
     held.released.resolve();
     const [left, right] = await Promise.all([first, duplicate]);
     expect(left).toEqual(right);
+    expect(syncProjections).not.toHaveBeenCalled();
     expect(
       await h.runner.collect(h.operation, "collection.required", "same"),
     ).toEqual(left);

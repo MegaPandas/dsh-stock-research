@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { TaskService } from "../../contracts/workflow.js";
 import type {
   RunAccess,
+  RunProjectionFailure,
   RunReferenceContext,
 } from "../../contracts/run-access.js";
 import type { ValuationCalculation } from "../../contracts/valuation.js";
@@ -316,6 +317,7 @@ function initialInstructions(input: OpenRunInput) {
 export class RunService implements RunAccess {
   readonly #restored = new Set<string>();
   readonly #listeners = new Map<string, Set<() => void>>();
+  readonly #projectionFailures = new Map<string, RunProjectionFailure>();
 
   constructor(
     private readonly store: RunStore<RunState>,
@@ -683,7 +685,7 @@ export class RunService implements RunAccess {
         contents,
         requestId,
       );
-      this.project(run, reader);
+      this.tryProject(run, reader);
       return receipt.result as ArtifactCommitResult;
     });
   }
@@ -842,7 +844,7 @@ export class RunService implements RunAccess {
       };
       const receipt = findReceipt(run, taskScope(operation), action, requestId);
       if (receipt !== undefined) {
-        this.project(run, contents);
+        this.tryProject(run, contents);
         return { result: receipt.result as ArtifactCommitResult, context };
       }
       currentAttempt(run, operation);
@@ -1299,8 +1301,30 @@ export class RunService implements RunAccess {
     });
   }
 
+  projectionFailure(runId: string): RunProjectionFailure | undefined {
+    return this.#projectionFailures.get(runId);
+  }
+
   repairProjections(runId: string): void {
-    this.inspect(runId, (run, contents) => this.project(run, contents));
+    const failure = this.inspect(runId, (run, contents) =>
+      this.tryProject(run, contents),
+    );
+    if (failure !== undefined) throw failure.cause;
+  }
+
+  private tryProject(
+    run: ResearchRun,
+    contents: ContentReader,
+  ): RunProjectionFailure | undefined {
+    try {
+      this.project(run, contents);
+    } catch (cause) {
+      const failure = { revision: run.revision, cause };
+      this.#projectionFailures.set(run.runId, failure);
+      return failure;
+    }
+    this.#projectionFailures.delete(run.runId);
+    return undefined;
   }
 
   private project(run: ResearchRun, contents: ContentReader): void {
@@ -1613,10 +1637,17 @@ export class RunService implements RunAccess {
         publishing = true;
         return run;
       });
-      if (repairsViews) this.project(committed, contents);
+      // Collection outputs have no convenience files. Historical artifacts
+      // still matter because redo and cancellation can leave files to remove.
+      if (
+        repairsViews &&
+        (replayed ||
+          committed.artifacts.some(({ kind }) => kind !== "collection"))
+      )
+        this.tryProject(committed, contents);
       return { result, run: committed, replayed };
     } finally {
-      // Publication may precede a sync/projection error; observers reread canonical state.
+      // A manifest directory sync can fail after publication.
       if (publishing)
         for (const notify of this.#listeners.get(operation.runId) ?? [])
           notify();

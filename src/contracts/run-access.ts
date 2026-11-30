@@ -273,5 +273,11 @@ export interface RunCommands {
 /** Complete capability set held by composition; consumers select the methods they use. */
 export interface RunAccess
   extends RunReader, RunChanges, RunCommands, RunLifecycle {
+  projectionFailure(runId: string): RunProjectionFailure | undefined;
   repairProjections(runId: string): void;
+}
+
+export interface RunProjectionFailure {
+  readonly revision: number;
+  readonly cause: unknown;
 }

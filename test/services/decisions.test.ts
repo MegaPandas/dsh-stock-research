@@ -683,20 +683,28 @@ describe("decision finalization", () => {
     vi.spyOn(c.store, "syncProjections").mockImplementationOnce(() => {
       throw failure;
     });
-    expect(() =>
-      new DecisionService(c.runs, c.now).decide(c.operation, "final", "decide"),
-    ).toThrow(failure);
+    const result = new DecisionService(c.runs, c.now).decide(
+      c.operation,
+      "final",
+      "decide",
+    );
     const published = c.store.read(c.operation.runId);
     const final = published.tasks.find((task) => task.taskId === "final")!;
     expect(published.status).toBe("completed");
     expect(final).toMatchObject({ status: "succeeded" });
     expect(final.outputRefs).toHaveLength(2);
+    expect(result.refs).toEqual(final.outputRefs);
+    expect(c.runs.projectionFailure(c.operation.runId)).toEqual({
+      revision: published.revision,
+      cause: failure,
+    });
     const values = output(c, final.outputRefs);
     expect(values.report.decision).toEqual(values.decision);
     const retried = new DecisionService(c.runs, () => {
       throw new Error("must not rebuild a published decision");
     }).decide(c.operation, "final", "decide");
     expect(retried.refs).toEqual(final.outputRefs);
+    expect(c.runs.projectionFailure(c.operation.runId)).toBeUndefined();
     expect(output(c, retried.refs)).toEqual(values);
     expect(c.store.read(c.operation.runId)).toEqual(published);
     const directory = join(
