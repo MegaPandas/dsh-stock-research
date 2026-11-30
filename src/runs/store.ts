@@ -49,7 +49,12 @@ function contentPath(ref: ContentRef): string {
     : `${ref.kind === "input" ? "inputs" : "evidence"}/${ref.id}.json`;
 }
 
-function decode<State extends object>(value: unknown): StoredRun<State> {
+function decode<State extends object>(
+  value: unknown,
+): {
+  manifest: StoredRun<State>;
+  registered: Set<string>;
+} {
   const data = object(value);
   if (typeof data.schemaVersion !== "number") invalid("missing schemaVersion");
   if (data.schemaVersion !== 1)
@@ -61,7 +66,7 @@ function decode<State extends object>(value: unknown): StoredRun<State> {
     invalid("invalid runId");
   if (!positiveInteger(data.revision)) invalid("invalid revision");
   if (!Array.isArray(data.contents)) invalid("missing content registry");
-  const keys = new Set<string>();
+  const registered = new Set<string>();
   for (const value of data.contents) {
     const ref = object(value);
     if (typeof ref.id !== "string" || !ID.test(ref.id))
@@ -75,22 +80,21 @@ function decode<State extends object>(value: unknown): StoredRun<State> {
     if (ref.kind === "artifact" && !positiveInteger(ref.revision))
       invalid("invalid artifact revision");
     const key = contentPath(ref as unknown as ContentRef);
-    if (keys.has(key)) invalid("duplicate content registration");
-    keys.add(key);
+    if (registered.has(key)) invalid("duplicate content registration");
+    registered.add(key);
   }
-  return data as StoredRun<State>;
+  return { manifest: data as StoredRun<State>, registered };
 }
 
 class FileContents implements ContentWriter {
   readonly entries: ContentRef[];
-  readonly #registered: Set<string>;
 
   constructor(
     private readonly directory: string,
     contents: readonly ContentRef[],
+    private readonly registered: Set<string>,
   ) {
     this.entries = [...contents];
-    this.#registered = new Set(contents.map(contentPath));
   }
 
   readContent<T>(ref: ContentRef): T {
@@ -100,7 +104,7 @@ class FileContents implements ContentWriter {
   readContents<T>(refs: readonly ContentRef[]): T[] {
     const paths = refs.map(contentPath);
     for (const path of paths)
-      if (!this.#registered.has(path))
+      if (!this.registered.has(path))
         throw new ResearchError(
           "VERSION_UNAVAILABLE",
           "Content is not registered in this run.",
@@ -123,7 +127,7 @@ class FileContents implements ContentWriter {
     const ref: ContentRef = { kind, id: randomUUID() };
     writeImmutable(join(this.directory, contentPath(ref)), build(ref.id));
     this.entries.push(ref);
-    this.#registered.add(contentPath(ref));
+    this.registered.add(contentPath(ref));
     return ref;
   }
 
@@ -137,7 +141,7 @@ class FileContents implements ContentWriter {
       id = randomUUID();
       revision = 1;
     } else {
-      if (!this.#registered.has(contentPath(previous)))
+      if (!this.registered.has(contentPath(previous)))
         throw new ResearchError(
           "VERSION_UNAVAILABLE",
           "Previous artifact version is not registered in this run.",
@@ -151,7 +155,7 @@ class FileContents implements ContentWriter {
     const ref: ArtifactContentRef = { kind: "artifact", id, revision };
     writeImmutable(join(this.directory, contentPath(ref)), build(ref));
     this.entries.push(ref);
-    this.#registered.add(contentPath(ref));
+    this.registered.add(contentPath(ref));
     return ref;
   }
 }
@@ -222,7 +226,7 @@ export class RunStore<State extends object> {
       syncDirectory(directory);
       syncDirectory(parent);
     });
-    const writer = new FileContents(directory, []);
+    const writer = new FileContents(directory, [], new Set());
     const state = build(runId, writer);
     const manifest: StoredRun<State> = {
       ...state,
@@ -243,12 +247,7 @@ export class RunStore<State extends object> {
   }
 
   read(runId: string): StoredRun<State> {
-    this.root.assertOpen();
-    const entry = this.entry(runId);
-    const manifest = decode<State>(readJson(join(entry.path, "manifest.json")));
-    if (manifest.runId !== runId) invalid("run identifier changed");
-    entry.committed = true;
-    return manifest;
+    return this.readSnapshot(runId).manifest;
   }
 
   /** Contents and state belong to this synchronous operation, never a shared cache. */
@@ -256,10 +255,10 @@ export class RunStore<State extends object> {
     runId: string,
     inspect: (current: StoredRun<State>, contents: ContentReader) => Result,
   ): Result {
-    const current = this.read(runId);
+    const { directory, manifest, registered } = this.readSnapshot(runId);
     return inspect(
-      current,
-      new FileContents(this.entry(runId).path, current.contents),
+      manifest,
+      new FileContents(directory, manifest.contents, registered),
     );
   }
 
@@ -280,9 +279,12 @@ export class RunStore<State extends object> {
     runId: string,
     build: (current: StoredRun<State>, writer: ContentWriter) => State | null,
   ): StoredRun<State> {
-    const current = this.read(runId);
-    const directory = this.entry(runId).path;
-    const writer = new FileContents(directory, current.contents);
+    const {
+      directory,
+      manifest: current,
+      registered,
+    } = this.readSnapshot(runId);
+    const writer = new FileContents(directory, current.contents, registered);
     const state = build(current, writer);
     if (state === null) return current;
     const revision = current.revision + 1;
@@ -322,6 +324,17 @@ export class RunStore<State extends object> {
         "Projection snapshot is no longer the current manifest revision.",
       );
     syncProjectionFiles(this.entry(runId).path, projections);
+  }
+
+  private readSnapshot(runId: string) {
+    this.root.assertOpen();
+    const entry = this.entry(runId);
+    const { manifest, registered } = decode<State>(
+      readJson(join(entry.path, "manifest.json")),
+    );
+    if (manifest.runId !== runId) invalid("run identifier changed");
+    entry.committed = true;
+    return { directory: entry.path, manifest, registered };
   }
 
   private entry(runId: string): { path: string; committed: boolean } {
