@@ -108,6 +108,13 @@ export class DecisionService {
       const digests = versions.filter(
         (version) => version.content.kind === "digest",
       );
+      const fundamentals = inputs
+        .closure(selected.draft.content.inputRefs)
+        .find(({ taskId }) => taskId === "analysis.fundamentals")?.content;
+      const baseline =
+        fundamentals?.kind === "analysis" && "report" in fundamentals.payload
+          ? fundamentals.payload.report.content.valuation
+          : undefined;
       decision = {
         kind: "decision",
         title: "Final decision",
@@ -118,7 +125,7 @@ export class DecisionService {
       };
       const rendered = renderDecisionReport(
         result,
-        { base, target },
+        { base, target, baseline },
         [...sections, ...digests],
         searchTimes.at(-1) ?? null,
         [

@@ -34,6 +34,8 @@ import {
   type RoleReportSeed,
 } from "./report.js";
 import { prepareRoleValuation } from "./valuation.js";
+import { operatingCollection } from "../valuation-methods.js";
+import { collectionSummary } from "../../services/collection/view.js";
 
 function followupInput(
   instruction: string,
@@ -131,7 +133,13 @@ export function prepareUnifiedRole(
   const publicRole = claim.taskId === PUBLIC_RESEARCH_TASK;
   let systemPrompt = profile.prompts[definition.executor.role];
   const tools = reader.catalog.length === 0 ? [] : [reader.tool];
-  const valuation = prepareRoleValuation(services, context, collection);
+  const fundamentals = claim.taskId === "analysis.fundamentals";
+  const visibleTables = fundamentals ? operatingCollection(tables) : tables;
+  const valuation = prepareRoleValuation(
+    services,
+    context,
+    fundamentals ? visibleTables : (collection?.packets ?? []),
+  );
   const details: Record<string, unknown> = { ...valuation?.details };
   if (valuation !== undefined) {
     systemPrompt += `\n${profile.prompts.valuation}`;
@@ -158,7 +166,8 @@ export function prepareUnifiedRole(
     tools.push(search.tool);
     details.publicSearch = prepared.details;
   } else if (definition.executor.role === "analyst") {
-    if (tables.length > 0) tools.push(...collectionDataTools(tables));
+    if (visibleTables.length > 0)
+      tools.push(...collectionDataTools(visibleTables));
     const assigned = new Set(collected.map(({ id }) => id));
     details.coverage = {
       availableOutsideTask:
@@ -220,11 +229,21 @@ export function prepareUnifiedRole(
               materials: roots
                 .filter(({ content }) => content.kind !== "collection")
                 .map(({ content }) => reportMaterial(content)),
-              dataCatalog: collected.map((source) =>
-                Object.fromEntries(
-                  Object.entries(source).filter(([key]) => key !== "sourceRef"),
-                ),
-              ),
+              dataCatalog:
+                fundamentals && collection !== null
+                  ? visibleTables.map(({ id, envelope, snapshotAt }) => ({
+                      ...collectionSummary(id, envelope),
+                      ...(snapshotAt === undefined
+                        ? {}
+                        : { capturedAt: snapshotAt }),
+                    }))
+                  : collected.map((source) =>
+                      Object.fromEntries(
+                        Object.entries(source).filter(
+                          ([key]) => key !== "sourceRef",
+                        ),
+                      ),
+                    ),
               reportCatalog: reader.catalog,
               requiredRisks: inheritRisks(reports).map(({ issueId }) => ({
                 issueId,

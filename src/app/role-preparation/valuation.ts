@@ -1,5 +1,5 @@
 import type { RoleDispatchContext } from "../../contracts/runs.js";
-import type { CollectionSnapshot } from "../../contracts/collection.js";
+import type { CollectionPacket } from "../../contracts/collection.js";
 import { valuationCalculationCatalog } from "../../services/valuation/records.js";
 import {
   createValuationCalculationTool,
@@ -17,7 +17,7 @@ import type { RoleServices } from "./services.js";
 export function prepareRoleValuation(
   services: Pick<RoleServices, "runs" | "valuations">,
   { claim, definition, scope }: RoleDispatchContext,
-  collection: CollectionSnapshot | null,
+  packets: readonly CollectionPacket[],
 ) {
   if (!usesValuationMethods(definition)) return undefined;
   const methods = readValuationMethods(services.runs, claim.runId);
@@ -30,9 +30,7 @@ export function prepareRoleValuation(
     ],
     details: {
       valuationMethods: valuationMethodContext(methods, scope),
-      ...(collection === null
-        ? {}
-        : { financialMetrics: financialMetricContext(collection.packets) }),
+      financialMetrics: financialMetricContext(packets),
       valuationCalculations: valuationCalculationCatalog(
         services.runs,
         claim.runId,

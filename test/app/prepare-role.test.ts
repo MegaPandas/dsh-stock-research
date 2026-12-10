@@ -621,7 +621,7 @@ describe("persisted research role preparation", () => {
     }
   });
 
-  it("provides latest derived financial observations directly while retaining history in the snapshot", async () => {
+  it("withholds market valuations from fundamentals while exposing historical operating observations", async () => {
     const h = await host();
     const snapshot = collection(h.scope);
     const packet = structuredClone(snapshot.packets[1]!);
@@ -655,7 +655,28 @@ describe("persisted research role preparation", () => {
         values: { NET_INCOME_TTM: null, HISTORY_PE_TTM_MEDIAN: 15 },
       },
     ];
-    snapshot.packets.push(packet);
+    const history = structuredClone(packet);
+    history.id = "valuation.history";
+    history.envelope.data.table = history.id;
+    history.envelope.data.columns = {
+      TOTAL_SHARES: { label: "Shares outstanding", unit: "shares" },
+      TOTAL_MARKET_CAP: { label: "Market cap", unit: "USD" },
+      PE_TTM: { label: "PE", unit: "multiple" },
+    };
+    history.envelope.data.rows = [
+      {
+        ...row,
+        date: h.scope.date,
+        values: { TOTAL_SHARES: 100, TOTAL_MARKET_CAP: 1500, PE_TTM: 15 },
+      },
+    ];
+    snapshot.packets.push(packet, history);
+    const decision = h.input.definition.tasks.find(
+      ({ id }) => id === "manager.decision",
+    )!;
+    decision.dependsOn = ["data.fundamentals"];
+    decision.inputTasks = ["data.fundamentals"];
+    const secondInput = structuredClone(h.input);
     attachCollection(h.input, snapshot);
     const { runId } = openPrepared(h, "owner", h.input, "derived");
     const context = h.runtime.runs.dispatchForCall(
@@ -663,21 +684,94 @@ describe("persisted research role preparation", () => {
       "analysis.fundamentals",
       "fundamentals",
     );
-    const prepared = prompt(prepareResearchRole(h.runtime, context));
+    const provision = prepareResearchRole(h.runtime, context);
+    const prepared = prompt(provision);
     expect(prepared.context.financialMetrics).toMatchObject({
       table: "financial.metrics",
       currency: "USD",
       amountUnit: "unit",
       sharesUnit: "unit",
-      columns: data.columns,
+      columns: { NET_INCOME_TTM: data.columns.NET_INCOME_TTM },
       observations: [
         { date: "2023-12-31", index: 1, values: { NET_INCOME_TTM: 30 } },
-        { date: h.scope.date, index: 2, values: { HISTORY_PE_TTM_MEDIAN: 15 } },
       ],
     });
     expect(prepared.context.dataCatalog).toContainEqual(
       expect.objectContaining({ id: "financial.metrics", recordCount: 3 }),
     );
+    expect(prepared.context.dataCatalog).toContainEqual(
+      expect.objectContaining({ id: "valuation.history" }),
+    );
+    const describe = provision.tools.find(
+      (tool) => tool.name === "stock_describe_collection",
+    )!;
+    const read = provision.tools.find(
+      (tool) => tool.name === "stock_read_collection",
+    )!;
+    const exec = { signal: new AbortController().signal } as ToolRunContext;
+    const shareSchema = await describe.execute({ table: history.id }, exec);
+    expect(shareSchema).toMatchObject({
+      data: {
+        columns: { TOTAL_SHARES: history.envelope.data.columns.TOTAL_SHARES },
+      },
+    });
+    expect(shareSchema).not.toHaveProperty("data.columns.TOTAL_MARKET_CAP");
+    expect(shareSchema).not.toHaveProperty("data.columns.PE_TTM");
+    const request = {
+      table: packet.id,
+      fields: ["NET_INCOME_TTM"],
+      offset: 0,
+      limit: 1,
+      dateFrom: null,
+      dateTo: null,
+    };
+    await expect(read.execute(request, exec)).resolves.toMatchObject({
+      data: { rows: [{ index: 0, values: { NET_INCOME_TTM: 20 } }] },
+    });
+    await expect(
+      read.execute({ ...request, fields: ["HISTORY_PE_TTM_MEDIAN"] }, exec),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    const shareRequest = {
+      ...request,
+      table: history.id,
+      fields: ["TOTAL_SHARES"],
+    };
+    const shares = await read.execute(shareRequest, exec);
+    expect(shares).toMatchObject({
+      data: { rows: [{ index: 0, values: { TOTAL_SHARES: 100 } }] },
+    });
+    const prepare = (runId: string, taskId: string) =>
+      prepareResearchRole(
+        h.runtime,
+        h.runtime.runs.dispatchForCall(
+          { runId, identity: "owner" },
+          taskId,
+          taskId,
+        ),
+      );
+    const firstDecision = prompt(prepare(runId, decision.id));
+    expect(
+      firstDecision.context.financialMetrics.observations.at(-1).values,
+    ).toEqual({ HISTORY_PE_TTM_MEDIAN: 15 });
+
+    snapshot.packets[0]!.envelope.data.rows.at(-1)!.values.close = 24;
+    data.rows[2]!.values.HISTORY_PE_TTM_MEDIAN = 30;
+    history.envelope.data.rows[0]!.values.TOTAL_MARKET_CAP = 3000;
+    history.envelope.data.rows[0]!.values.PE_TTM = 30;
+    attachCollection(secondInput, snapshot);
+    const secondRun = openPrepared(h, "owner", secondInput, "price-changed");
+    const second = prepare(secondRun.runId, "analysis.fundamentals");
+    expect(prompt(second)).toEqual(prepared);
+    const secondRead = second.tools.find(
+      ({ name }) => name === "stock_read_collection",
+    )!;
+    await expect(secondRead.execute(shareRequest, exec)).resolves.toEqual(
+      shares,
+    );
+    const secondDecision = prompt(prepare(secondRun.runId, decision.id));
+    expect(
+      secondDecision.context.financialMetrics.observations.at(-1).values,
+    ).toEqual({ HISTORY_PE_TTM_MEDIAN: 30 });
   });
 
   it("registers only the current task's fixed datasets without duplicating history in the prompt", async () => {

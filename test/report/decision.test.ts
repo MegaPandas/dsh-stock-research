@@ -6,6 +6,7 @@ import type {
 } from "../../src/contracts/artifacts.js";
 import { renderDecisionReport } from "../../src/report/decision.js";
 import { renderArtifact } from "../../src/report/render.js";
+import { valuationRecord } from "../fixtures/valuation.js";
 
 const ref = { runId: "run", artifactId: "draft", revision: 2 };
 const source = {
@@ -87,6 +88,25 @@ function section(
 }
 
 describe("renderDecisionReport", () => {
+  it("shows the fundamentals value range with the observed and estimated prices", () => {
+    const baseline = valuationRecord("2024-06-30", "USD", true);
+    const report = renderDecisionReport(
+      result(),
+      { base, target, baseline },
+      [],
+    );
+    expect(report).toContain(
+      "基准价格：100 USD/股\n基本面研究日价值（2024-06-30，comparable\\_multiples）：192 USD/股 至 240 USD/股\n目标价格：120 USD/股（估计）",
+    );
+    expect(
+      renderDecisionReport(
+        result(),
+        { base, target, baseline: valuationRecord("2024-06-30", "USD") },
+        [],
+      ),
+    ).not.toContain("基本面研究日价值");
+  });
+
   it("shows the fixed six-month price-rating policy separately from model prose", () => {
     const decision: DecisionResult = {
       ...result(),

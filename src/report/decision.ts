@@ -1,4 +1,5 @@
 import type { DecisionResult, Rating } from "../contracts/artifact-payloads.js";
+import type { ValuationRecord } from "../contracts/agent-reports.js";
 import type { ArtifactVersion, NumericClaim } from "../contracts/artifacts.js";
 import type { ArtifactRef, ISOTime } from "../contracts/data.js";
 import { inline, numberText, valueText } from "./render.js";
@@ -41,7 +42,11 @@ function appendix(title: string, contents: string[]): string[] {
 
 export function renderDecisionReport(
   result: DecisionResult,
-  prices: { base: NumericClaim | null; target: NumericClaim | null },
+  prices: {
+    base: NumericClaim | null;
+    target: NumericClaim | null;
+    baseline?: ValuationRecord | null | undefined;
+  },
   sections: readonly ArtifactVersion[],
   publicSearchAsOf: ISOTime | null = null,
   captureTimes: readonly { node: string; capturedAt: ISOTime }[] = [],
@@ -67,6 +72,18 @@ export function renderDecisionReport(
       ? "基准价格：未设定"
       : `基准价格：${numberText(prices.base)}`,
   ];
+  const baseline = prices.baseline;
+  const primary = baseline?.methods[0];
+  if (baseline != null && primary?.valueRange != null) {
+    const { low, high, unit } = primary.valueRange;
+    const range =
+      low === high
+        ? valueText(low, unit)
+        : `${valueText(low, unit)} 至 ${valueText(high, unit)}`;
+    lines.push(
+      `基本面研究日价值（${baseline.valuationDate}，${inline(primary.methodId)}）：${range}`,
+    );
+  }
   if (prices.target !== null)
     lines.push(`目标价格：${numberText(prices.target)}`);
   if (result.computedReturn !== null) {

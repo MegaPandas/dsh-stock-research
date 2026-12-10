@@ -31,6 +31,43 @@ export function usesValuationMethods(task: TaskDefinition): boolean {
 
 export { savedValuationMethods as readValuationMethods } from "../services/valuation/records.js";
 
+/** Project the analyst's operating-data view while retaining original row indices. */
+export function operatingCollection<T extends CollectionPacket>(
+  packets: readonly T[],
+): T[] {
+  return packets.flatMap((packet) => {
+    const shareHistory = packet.id === "valuation.history";
+    if (!shareHistory && packet.id !== "financial.metrics") return [packet];
+    const { envelope } = packet;
+    const { data } = envelope;
+    const columns = Object.fromEntries(
+      Object.entries(data.columns).filter(([field]) =>
+        shareHistory
+          ? field === "TOTAL_SHARES" || field === "FREE_SHARES_A"
+          : !field.startsWith("HISTORY_"),
+      ),
+    );
+    if (Object.keys(columns).length === 0) return [];
+    const attributes = { ...data.attributes };
+    delete attributes.valuationHistoryWindowStart;
+    delete attributes.valuationHistoryWindowEnd;
+    const rows = data.rows.map((row) => ({
+      ...row,
+      values: Object.fromEntries(
+        Object.entries(row.values).filter(([field]) =>
+          Object.hasOwn(columns, field),
+        ),
+      ),
+    }));
+    return [
+      {
+        ...packet,
+        envelope: { ...envelope, data: { ...data, columns, rows, attributes } },
+      },
+    ];
+  });
+}
+
 /** Supply the latest derived observations, retaining full history in the snapshot. */
 export function financialMetricContext(packets: readonly CollectionPacket[]) {
   const packet = packets.find(({ id }) => id === "financial.metrics");
