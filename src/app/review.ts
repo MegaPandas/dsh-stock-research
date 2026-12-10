@@ -40,10 +40,12 @@ class ReviewApplication {
           this.model ?? this.ctx.get("stockResearchSettings")?.model,
         );
         const runtime = this.ctx.stockResearch;
-        const prepared = prepareReviewRequest(
+        const prepared = await prepareReviewRequest(
           {
             runs: runtime.runs,
             memory: runtime.memory,
+            collectFundamentals: (scope, signal) =>
+              runtime.collection.collectNode(scope, "fundamentals", signal),
             queryReturns: (scope, request, signal) =>
               runtime.queries.query(scope, request, signal),
             sourceHealth: (scope) => runtime.queries.health(scope).sources,

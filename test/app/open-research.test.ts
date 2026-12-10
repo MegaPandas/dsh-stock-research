@@ -115,6 +115,7 @@ function setup(finishedAt = "2024-01-03T08:05:00.000Z") {
     requestId: "open",
   };
   const ports = {
+    runs,
     collection,
     now: vi.fn(() => new Date(finishedAt)),
     openRun(input: Parameters<typeof runs.open>[1], requestId: string) {
@@ -128,14 +129,14 @@ function setup(finishedAt = "2024-01-03T08:05:00.000Z") {
 it.each([
   {
     mode: "quick" as const,
-    version: "quick/11",
+    version: "quick/12",
     finishedAt: "2024-01-03T08:05:00.000Z",
     cutoff: "2024-01-03T08:05:00.000Z",
     ageMs: 3_900_000,
   },
   {
     mode: "deep" as const,
-    version: "deep/9",
+    version: "deep/10",
     finishedAt: "2024-01-03T16:10:00.000Z",
     cutoff: "2024-01-03T15:59:59.999Z",
     ageMs: 32_399_999,

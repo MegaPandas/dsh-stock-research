@@ -69,6 +69,10 @@ export function artifactCalculationIds(
       report.content.targetPrice?.calculationId !== undefined
     )
       ids.push(report.content.targetPrice.calculationId);
+    if ("targetPriceScenarios" in report.content)
+      for (const scenario of report.content.targetPriceScenarios ?? [])
+        if (scenario.targetPrice.calculationId !== undefined)
+          ids.push(scenario.targetPrice.calculationId);
   }
   return ids;
 }
@@ -104,6 +108,9 @@ export function artifactReferences(content: ResearchArtifactInput): {
     );
   }
   function proposal(item: DecisionProposal, draft?: ArtifactRef): void {
+    if (item.report !== undefined && "pricingForecasts" in item.report.content)
+      for (const { artifact } of item.report.content.pricingForecasts ?? [])
+        refs.artifacts.push(artifact);
     for (const thesis of item.thesis) statement(thesis, draft);
     statement(
       {

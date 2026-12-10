@@ -2,6 +2,7 @@ import type { GenerateOptions, StreamChunk } from "@deepseek-ai/dsh-llm";
 import type {
   AgentReport,
   AgentReportKind,
+  PricingForecastLocator,
 } from "../../src/contracts/agent-reports.js";
 import type { ArtifactRef, ResearchScope } from "../../src/contracts/data.js";
 import type { ResearchRunView } from "../../src/app/research-view.js";
@@ -13,7 +14,11 @@ import {
   toolCall,
 } from "./quick-host.js";
 import { gate, textResponse } from "./runtime-host.js";
-import { agentAnalysisReport, reportSubmission } from "./analysis-report.js";
+import {
+  agentAnalysisReport,
+  operatingForecast,
+  reportSubmission,
+} from "./analysis-report.js";
 import { calculationRequest, valuationRecord } from "./valuation.js";
 
 interface AgentContext {
@@ -86,11 +91,13 @@ export function workflowModel(
     pauseFundamentals?: ReturnType<typeof gate<GenerateOptions>>;
     repairManager?: boolean;
     missingManagerTarget?: { kind: "omitted" | "null"; repair: boolean };
+    pricingMode?: "sensitivity" | "conditional" | "unavailable";
     rejectStage?: string;
   } = {},
 ) {
   const calls = new Map<string, number>();
   const calculations = new Map<string, string>();
+  const forecastLocators = new Map<string, PricingForecastLocator[]>();
   const state: {
     runId?: string;
     marketRef?: ArtifactRef;
@@ -275,6 +282,10 @@ export function workflowModel(
     }
 
     const role = initialInput<RoleInput>(request);
+    const scopeKey = JSON.stringify([
+      role.scope.security.id,
+      role.scope.cutoff,
+    ]);
     if (call === 1 && !state.taskIds.includes(role.task.id))
       state.taskIds.push(role.task.id);
     if (role.task.role === "digest") {
@@ -318,16 +329,25 @@ export function workflowModel(
         : undefined;
     const calculates =
       request.tools?.some(({ name }) => name === "stock_calculate_valuation") &&
-      ["analysis.fundamentals", "manager.decision"].includes(role.task.id);
+      (role.task.id === "analysis.fundamentals" ||
+        (role.task.id === "manager.decision" &&
+          options.pricingMode !== "unavailable"));
     if (calculates && !calculations.has(session)) {
       if (call === 1) {
-        yield* toolCall(
-          "stock_calculate_valuation",
-          calculationRequest(
-            role.task.id === "manager.decision" ? "target_price" : "valuation",
-          ),
-          "calculate",
+        const calculation = calculationRequest(
+          role.task.id === "manager.decision" ? "target_price" : "valuation",
         );
+        if (
+          role.task.id === "manager.decision" &&
+          options.pricingMode === "sensitivity"
+        )
+          calculation.sensitivities.push({
+            label: "估值回落",
+            path: "/inputs/multiples/0",
+            value: 18,
+            basis: "若渠道增速低于预期，采用18倍PE。",
+          });
+        yield* toolCall("stock_calculate_valuation", calculation, "calculate");
         return;
       }
       calculations.set(
@@ -350,6 +370,34 @@ export function workflowModel(
     }
     if (role.task.id.startsWith("analysis.")) {
       const report = agentAnalysisReport();
+      if (role.task.id === "analysis.fundamentals") {
+        const forecast = operatingForecast(role.scope);
+        const tables = role.context.dataCatalog.map(({ id }) => id);
+        if (tables.includes("financial.indicators")) {
+          forecast.baseline.table = "financial.indicators";
+          forecast.baseline.field = "TOTALOPERATEREVE";
+          forecast.baseline.availableAt = null;
+          forecast.baseline.publishedDate = "2023-10-30";
+        }
+        report.content.operatingForecasts = tables.includes(
+          forecast.baseline.table,
+        )
+          ? [forecast]
+          : [];
+        if (report.content.operatingForecasts.length === 0)
+          report.content.handoff.limitations = [
+            "固定快照未提供可核验的经营基准。",
+          ];
+        forecastLocators.set(
+          scopeKey,
+          report.content.operatingForecasts.map(({ baseline, forecast }) => ({
+            taskId: role.task.id,
+            table: baseline.table,
+            field: baseline.field,
+            periodEnd: forecast.periodEnd,
+          })),
+        );
+      }
       if (role.task.id === "analysis.fundamentals")
         report.content.valuation = valuationRecord(
           role.scope.date,
@@ -425,6 +473,7 @@ export function workflowModel(
         summary: "产品组合改善支持买入判断。",
         content: {
           thesis: ["产品组合改善带动盈利。"],
+          thesisSources: [["analysis.fundamentals"]],
           valuation: valuationRecord(
             role.scope.date,
             role.scope.security.currency,
@@ -459,6 +508,25 @@ export function workflowModel(
             ({ purpose }) => purpose === "valuation",
           )!.calculationId;
       }
+      if (
+        options.pricingMode === "conditional" ||
+        options.pricingMode === "unavailable"
+      ) {
+        const decision = report as AgentReport<"decision_draft">;
+        const computed = decision.content.targetPrice!;
+        decision.summary = "目标价取决于待披露的渠道盈利。";
+        decision.content.targetPrice = null;
+        decision.content.valuation = null;
+        decision.content.targetPriceLimitation =
+          "新渠道尚未披露分部利润。下一期财报若披露分部毛利率，则可更新盈利预测。";
+        if (options.pricingMode === "conditional")
+          decision.content.targetPriceScenarios = [
+            {
+              condition: "下一期披露的新渠道毛利率达到25%",
+              targetPrice: computed,
+            },
+          ];
+      }
     } else throw new Error(`Unexpected role task ${role.task.id}`);
     if (repairManager && reportCall === 1) {
       yield* toolCall("stock_write_report", {
@@ -481,6 +549,10 @@ export function workflowModel(
         report,
         `submit-${call}`,
         request.tools.some(({ name }) => name === "stock_write_handoff"),
+        role.task.id === "manager.decision" &&
+          (forecastLocators.get(scopeKey)?.length ?? 0) > 0
+          ? forecastLocators.get(scopeKey)
+          : undefined,
       );
     else yield* toolCall("stock_submit", report, "submit");
   }

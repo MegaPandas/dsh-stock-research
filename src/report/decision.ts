@@ -2,8 +2,12 @@ import type { DecisionResult, Rating } from "../contracts/artifact-payloads.js";
 import type { ValuationRecord } from "../contracts/agent-reports.js";
 import type { ArtifactVersion, NumericClaim } from "../contracts/artifacts.js";
 import type { ArtifactRef, ISOTime } from "../contracts/data.js";
-import { inline, numberText, valueText } from "./render.js";
+import { formatNumber, inline, numberText, valueText } from "./render.js";
 import { PRICE_RATING_POLICY } from "../contracts/rating-policy.js";
+import {
+  priceRating,
+  priceRatingThresholds,
+} from "../valuation/rating-policy.js";
 import { renderValuation } from "./valuation.js";
 
 const RATINGS: Record<Rating, string> = {
@@ -22,6 +26,104 @@ const DISPOSITIONS = {
   constrained: "纳入决策约束",
   unresolved: "待解决",
 } as const;
+const MULTIPLES = {
+  pe: "PE",
+  pb: "PB",
+  ps: "PS",
+  pcf: "P/CF",
+  ev_ebitda: "EV/EBITDA",
+  ev_revenue: "EV/Revenue",
+};
+
+function priceDirection(base: number, value: number): string {
+  return value > base ? "上涨" : value < base ? "下跌" : "持平";
+}
+
+function pricingScenarios(
+  result: DecisionResult,
+  base: NumericClaim | null,
+): string[] {
+  const content = result.report?.content;
+  if (content === undefined || "rating" in content) return [];
+  const target = content.targetPrice;
+  const sensitivities = target?.sensitivities ?? [];
+  const scenarios = content.targetPriceScenarios ?? [];
+  const currency = target?.currency ?? scenarios[0]?.targetPrice.currency;
+  const unit = base?.unit ?? `${currency}/share`;
+  const prices = [
+    ...(target === null ? [] : [target.value]),
+    ...sensitivities.map(({ perShareValue }) => perShareValue),
+    ...scenarios.map(({ targetPrice }) => targetPrice.value),
+  ].filter((value) => value >= 0);
+  const price = (value: number) => {
+    if (value < 0) return `普通股剩余价值 ${valueText(value, unit)}`;
+    const formatted = valueText(value, unit);
+    if (base === null) return formatted;
+    return `${formatted}（${priceDirection(base.value, value)}，${RATINGS[priceRating(base.value, value)!]}）`;
+  };
+  const lines: string[] = [];
+  for (const {
+    table,
+    field,
+    periodEnd,
+    artifact,
+  } of content.pricingForecasts ?? [])
+    lines.push(
+      `定价引用 ${inline(table)} 的 ${inline(field)}，预测期截至 ${periodEnd}。[基本面报告版本 ${artifact.revision}](${artifactPath(artifact)})`,
+    );
+  if (content.targetPriceLimitation !== undefined && target === null)
+    lines.push(`目标价依据不足。 ${content.targetPriceLimitation}`);
+  if (base !== null && prices.length > 1) {
+    const direction = priceDirection(base.value, prices[0]!);
+    const rating = priceRating(base.value, prices[0]!);
+    const stableDirection = prices.every(
+      (value) => priceDirection(base.value, value) === direction,
+    );
+    const stableRating = prices.every(
+      (value) => priceRating(base.value, value) === rating,
+    );
+    lines.push(
+      `在已计算、可定价的情景中，价格方向${stableDirection ? "一致" : "随情景变化"}，评级${stableRating ? "一致" : "随情景变化"}。`,
+    );
+  }
+  const model = target?.multipleModel;
+  if (base !== null && model !== undefined) {
+    const solveMultiple = (price: number) =>
+      (price - model.intercept) / model.slope;
+    const threshold = solveMultiple(base.value);
+    if (Number.isFinite(threshold) && threshold > 0)
+      lines.push(
+        `维持其余定价输入时，${MULTIPLES[model.type]} 达到 ${valueText(threshold, "multiple")} 时，目标价等于基准股价。`,
+      );
+    const switches = priceRatingThresholds(base.value).flatMap(
+      ({ changePercent, price }) => {
+        const multiple = solveMultiple(price);
+        return Number.isFinite(multiple) && multiple > 0
+          ? [
+              `${valueText(changePercent, "percent")} 对应 ${valueText(multiple, "multiple")}`,
+            ]
+          : [];
+      },
+    );
+    if (switches.length > 0)
+      lines.push(`同一模型下的评级切换倍数为${switches.join("、")}。`);
+  }
+  if (sensitivities.length > 0 || scenarios.length > 0)
+    lines.push(
+      "",
+      ...[
+        ...sensitivities.map(
+          ({ label, path, value, basis, perShareValue }) =>
+            `- ${inline(label)}（${inline(path)} = ${formatNumber(value)}） · ${price(perShareValue)}。 ${inline(basis)}`,
+        ),
+        ...scenarios.map(
+          ({ condition, targetPrice }) =>
+            `- ${inline(condition)} · ${price(targetPrice.value)} · ${inline(targetPrice.method)}。`,
+        ),
+      ],
+    );
+  return lines;
+}
 
 function artifactPath(ref: ArtifactRef): string {
   return `artifacts/${encodeURIComponent(ref.artifactId)}/${ref.revision}.json`;
@@ -104,6 +206,8 @@ export function renderDecisionReport(
   const thesis = result.thesis.map((thesis) => thesis.text);
   const summary = result.report?.summary;
   list("核心判断", summary === undefined ? thesis.slice(0, 1) : [summary]);
+  const pricing = pricingScenarios(result, prices.base);
+  if (pricing.length > 0) lines.push("", "## 定价情景", "", ...pricing);
   list("关键风险", result.risks);
   list("何时需要重新评估", result.invalidationConditions);
   const limitations = [...new Set(result.limitations)];

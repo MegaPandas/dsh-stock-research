@@ -3,7 +3,7 @@ import type {
   AgentReportContent,
   AgentReportKind,
 } from "../contracts/agent-reports.js";
-import { inline } from "./render.js";
+import { inline, valueText } from "./render.js";
 import { renderValuation } from "./valuation.js";
 
 function list(title: string, items: readonly string[]): string[] {
@@ -70,6 +70,18 @@ const renderers: {
       ...list("关键驱动", content.analysisModel.drivers),
       ...list("主要假设", content.analysisModel.assumptions),
       ...list("其他可能解释", content.analysisModel.alternativeExplanations),
+      ...list(
+        "经营预测",
+        (content.operatingForecasts ?? []).map(
+          ({ metric, unit, baseline, forecast, mechanism, invalidation }) =>
+            `${metric}截至 ${forecast.periodEnd} 预计为 ${forecast.low}–${forecast.high} ${unit}。` +
+            `基准为 ${baseline.periodEnd} 的 ${baseline.value} ${unit}（${baseline.table} 快照索引 ${baseline.rowIndex}，字段 ${baseline.field}，披露时间 ${baseline.availableAt ?? baseline.publishedDate ?? "待核实"}）。` +
+            (forecast.expectedDisclosureDate === null
+              ? ""
+              : `预计披露日为 ${forecast.expectedDisclosureDate}。`) +
+            `${mechanism}。反证条件为 ${invalidation}。`,
+        ),
+      ),
       ...renderValuation(content.valuation),
       ...outlook(content.outlook),
       ...risks(content.risks),
@@ -146,8 +158,25 @@ const renderers: {
     ];
   },
   decision_draft({ content }) {
+    const pricing = [
+      ...(content.targetPriceLimitation === undefined
+        ? []
+        : [content.targetPriceLimitation]),
+      ...(content.targetPriceScenarios ?? []).map(
+        ({ condition, targetPrice }) =>
+          `${inline(condition)} · ${valueText(targetPrice.value, `${targetPrice.currency}/share`)} · ${inline(targetPrice.method)}`,
+      ),
+    ];
     return [
       ...list("投资逻辑", content.thesis),
+      ...list(
+        "定价引用的经营预测",
+        (content.pricingForecasts ?? []).map(
+          ({ table, field, periodEnd, artifact }) =>
+            `${inline(table)} · ${inline(field)} · ${periodEnd} · 基本面报告版本 ${artifact.revision}`,
+        ),
+      ),
+      ...list("定价情景", pricing),
       ...renderValuation(content.valuation),
       ...list("关键风险", content.risks),
       ...list("改变判断的条件", content.invalidationConditions),

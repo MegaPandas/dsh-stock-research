@@ -55,8 +55,16 @@ export function validateRoleValuation(
   scope: ResearchScope,
   methodIds: readonly string[],
 ): void {
+  const decision =
+    requirement === "decision"
+      ? (report as AgentReport<"decision_draft">).content
+      : undefined;
+  if (decision?.targetPrice === null && !decision.targetPriceLimitation?.trim())
+    invalid(
+      "A decision requires a six-month target price or targetPriceLimitation identifying the missing input and what would allow pricing.",
+    );
   if (!("valuation" in report.content) || report.content.valuation == null) {
-    if (requirement !== undefined)
+    if (requirement !== undefined && decision?.targetPrice !== null)
       invalid(
         "Write the valuation section with calculated results, assumptions and method limitations.",
       );
@@ -85,13 +93,7 @@ export function validateRoleValuation(
         invalid("Common-share price ranges must be nonnegative.");
     }
   }
-  if (requirement === "decision") {
-    const targetPrice = (report as AgentReport<"decision_draft">).content
-      .targetPrice;
-    if (targetPrice === null)
-      invalid(
-        "A decision requires a six-month target price. Select an applicable model, justify forecast assumptions, call stock_calculate_valuation with purpose=target_price, and submit its calculationId.",
-      );
+  if (decision?.targetPrice != null) {
     if (record.targetPriceBasis === null)
       invalid(
         "Explain the target-price scenario and the relationship between valuation-date value and target-date price in targetPriceBasis.",

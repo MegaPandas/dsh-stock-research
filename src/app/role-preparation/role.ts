@@ -10,6 +10,7 @@ import { agentInput } from "../../host/agent-protocol/input.js";
 import type { RoleProvision } from "../../host/dispatch/index.js";
 import { reportMaterial } from "../../report/material.js";
 import { ArtifactInputs } from "../../services/artifact-inputs.js";
+import { fixedOperatingForecasts } from "../../artifacts/analysis-report.js";
 import { inheritRisks } from "../../artifacts/risks.js";
 import type { RoleServices } from "./services.js";
 import type { readApplicationInput } from "../research-input.js";
@@ -22,6 +23,7 @@ import { createReportReader } from "../report-reader.js";
 import { PUBLIC_RESEARCH_TASK } from "../public-research.js";
 import type { RegisteredTable } from "../reference-price.js";
 import { decisionPolicy } from "../../valuation/rating-policy.js";
+import { readPriorResearch } from "../prior-research.js";
 import { researchStageFeedback } from "../research-stages.js";
 import { readResearchModels } from "../research-models.js";
 import {
@@ -80,8 +82,11 @@ export function prepareUnifiedRole(
   const inputs = new ArtifactInputs(services.runs);
   const fixedInputs = inputs.closure(claim.inputRefs);
   const roots = claim.inputRefs.map((ref) => inputs.artifact(ref));
+  const fundamentals = claim.taskId === "analysis.fundamentals";
   const reports = fixedInputs.filter(
-    ({ content }) => content.kind !== "collection",
+    ({ taskId, content }) =>
+      content.kind !== "collection" &&
+      !(fundamentals && taskId === PUBLIC_RESEARCH_TASK),
   );
   const reader = createReportReader(reports, claim.inputRefs);
   const captures = roots.flatMap(({ content }) =>
@@ -133,7 +138,6 @@ export function prepareUnifiedRole(
   const publicRole = claim.taskId === PUBLIC_RESEARCH_TASK;
   let systemPrompt = profile.prompts[definition.executor.role];
   const tools = reader.catalog.length === 0 ? [] : [reader.tool];
-  const fundamentals = claim.taskId === "analysis.fundamentals";
   const visibleTables = fundamentals ? operatingCollection(tables) : tables;
   const valuation = prepareRoleValuation(
     services,
@@ -141,6 +145,26 @@ export function prepareUnifiedRole(
     fundamentals ? visibleTables : (collection?.packets ?? []),
   );
   const details: Record<string, unknown> = { ...valuation?.details };
+  if (fundamentals) {
+    const publicInput = roots.find(
+      ({ taskId }) => taskId === PUBLIC_RESEARCH_TASK,
+    )?.content;
+    if (publicInput?.kind === "analysis" && "report" in publicInput.payload) {
+      const { publicSearchAsOf, report } = publicInput.payload;
+      // Current-search results cannot establish what was public on a past research day.
+      const searchDay =
+        publicSearchAsOf === undefined
+          ? null
+          : new Intl.DateTimeFormat("en-CA", {
+              timeZone: scope.security.timeZone,
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).format(new Date(publicSearchAsOf));
+      details.publicOperatingFacts =
+        searchDay === scope.date ? (report.content.operatingFacts ?? []) : [];
+    }
+  }
   if (valuation !== undefined) {
     systemPrompt += `\n${profile.prompts.valuation}`;
     tools.push(...valuation.tools);
@@ -184,6 +208,7 @@ export function prepareUnifiedRole(
     reportKind,
     {
       inputRefs: fixedInputs.map(({ ref }) => ref),
+      reportRefs: new Map(reports.map(({ taskId, ref }) => [taskId, ref])),
       tables,
       price,
       ...(valuation === undefined
@@ -226,8 +251,25 @@ export function prepareUnifiedRole(
               objective: instruction,
             },
             context: {
+              ...(reportKind === "decision_draft"
+                ? {
+                    availablePricingForecasts: fixedOperatingForecasts(
+                      reports,
+                    ).map(({ locator, metric, unit, low, high }) => ({
+                      locator,
+                      metric,
+                      unit,
+                      low,
+                      high,
+                    })),
+                  }
+                : {}),
               materials: roots
-                .filter(({ content }) => content.kind !== "collection")
+                .filter(
+                  ({ taskId, content }) =>
+                    content.kind !== "collection" &&
+                    !(fundamentals && taskId === PUBLIC_RESEARCH_TASK),
+                )
                 .map(({ content }) => reportMaterial(content)),
               dataCatalog:
                 fundamentals && collection !== null
@@ -253,7 +295,13 @@ export function prepareUnifiedRole(
                   ? null
                   : { value: price.claim.value, unit: price.claim.unit },
               ...(reportKind === "decision_draft"
-                ? { decisionPolicy: decisionPolicy(scope.date) }
+                ? {
+                    decisionPolicy: decisionPolicy(scope.date),
+                    priorResearch: readPriorResearch(
+                      services.runs,
+                      claim.runId,
+                    ),
+                  }
                 : {}),
               ...details,
             },

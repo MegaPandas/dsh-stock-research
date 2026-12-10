@@ -42,6 +42,8 @@ import {
   analysisReport,
   agentAnalysisReport,
   analysisSubmission,
+  operatingForecast,
+  operatingPacket,
   reportHandoff,
   reportSubmission,
 } from "../fixtures/analysis-report.js";
@@ -67,6 +69,16 @@ async function host(
       capability,
     }));
   const input = createQuickInput(h.scope, runtime.policy, sources);
+  // Public-to-fundamentals dispatch is exercised with actual public submissions in public-role.test.ts.
+  const fundamentals = input.definition.tasks.find(
+    ({ id }) => id === "analysis.fundamentals",
+  )!;
+  fundamentals.dependsOn = fundamentals.dependsOn.filter(
+    (id) => id !== "analysis.public",
+  );
+  fundamentals.inputTasks = fundamentals.inputTasks.filter(
+    (id) => id !== "analysis.public",
+  );
   return {
     ctx: h.ctx,
     runtime,
@@ -280,6 +292,7 @@ describe("persisted research role preparation", () => {
       }
       const report = agentAnalysisReport();
       const input = initialInput<{ scope: ResearchScope }>(request);
+      report.content.operatingForecasts = [operatingForecast(input.scope)];
       if (calls > 1) {
         report.content.valuation = valuationRecord(
           input.scope.date,
@@ -291,6 +304,9 @@ describe("persisted research role preparation", () => {
       }
       yield* reportSubmission(report, `valuation-${calls}`);
     });
+    const snapshot = collection(h.scope);
+    snapshot.packets.push(operatingPacket(h.scope));
+    attachCollection(h.input, snapshot);
     const { runId } = openPrepared(h, "owner", h.input, "open-valuation");
     const parent = await h.runtime.createAgent(
       h.agentOptions("valuation-coordinator"),
@@ -362,86 +378,143 @@ describe("persisted research role preparation", () => {
     },
   );
 
-  it("resolves calculations registered after preparation when writing the original draft", async () => {
-    const h = await host();
-    const { runId } = openPrepared(
-      h,
-      "owner",
-      h.input,
-      "open-late-calculation",
-    );
-    const context = h.runtime.runs.dispatchForCall(
-      { runId, identity: "owner" },
-      "analysis.fundamentals",
-      "prepare-fundamentals",
-    );
-    const provision = prepareResearchRole(h.runtime, context);
-    expect(prompt(provision).context.valuationCalculations).toEqual([]);
-    const handle = await h.runtime.createAgent(
-      h.agentOptions("late-calculation"),
-      {
-        kind: "task",
-        runId,
-        taskId: context.claim.taskId,
-        attempt: context.claim.attempt,
-      },
-      [],
-    );
-    try {
-      const exec = {
-        agent: handle.agent,
-        callId: "late-calculation",
-        signal: new AbortController().signal,
-        concludeTurn: () => undefined,
-      } as unknown as ToolRunContext;
-      const execute = (name: string, value: unknown) =>
-        provision.tools
-          .find((tool) => tool.name === name)!
-          .execute(value, exec);
-      const calculation = (await execute(
-        "stock_calculate_valuation",
-        calculationRequest(),
-      )) as { calculationId: string };
-      const report = agentAnalysisReport();
-      const selection = valuationSelection(
-        valuationRecord(h.scope.date, h.scope.security.currency),
+  it.each([100, 160])(
+    "validates and saves an operating forecast for revenue %d with the original valuation draft",
+    async (revenue) => {
+      const h = await host();
+      h.input.definition.tasks.find(
+        ({ id }) => id === "analysis.fundamentals",
+      )!.instructionVersion = 3;
+      const snapshot = collection(h.scope);
+      snapshot.packets.push(operatingPacket(h.scope, revenue));
+      attachCollection(h.input, snapshot);
+      const { runId } = openPrepared(
+        h,
+        "owner",
+        h.input,
+        "open-late-calculation",
       );
-      selection.methods[0]!.calculationIds = [calculation.calculationId];
-      await execute("stock_write_report", {
-        summary: report.summary,
-        ...report.content,
-        valuation: selection,
-      });
-      await execute("stock_write_handoff", reportHandoff(report));
-      expect(await execute("stock_submit", {})).toEqual({
-        status: "submitted",
-      });
-      const ref = h.runtime.runs
-        .view({ runId })
-        .tasks.find(({ taskId }) => taskId === context.claim.taskId)!
-        .outputRefs[0]!;
-      expect(h.runtime.runs.readArtifact(ref).content.payload).toMatchObject({
-        report: {
-          content: {
-            valuation: {
-              methods: [
-                {
-                  calculations: [
-                    expect.objectContaining({
-                      calculationId: calculation.calculationId,
-                    }),
-                  ],
-                  valueRange: { low: 192, high: 240, unit: "USD/share" },
-                },
-              ],
+      const context = h.runtime.runs.dispatchForCall(
+        { runId, identity: "owner" },
+        "analysis.fundamentals",
+        "prepare-fundamentals",
+      );
+      const provision = prepareResearchRole(h.runtime, context);
+      expect(prompt(provision).context.valuationCalculations).toEqual([]);
+      const handle = await h.runtime.createAgent(
+        h.agentOptions("late-calculation"),
+        {
+          kind: "task",
+          runId,
+          taskId: context.claim.taskId,
+          attempt: context.claim.attempt,
+        },
+        [],
+      );
+      try {
+        const exec = {
+          agent: handle.agent,
+          callId: "late-calculation",
+          signal: new AbortController().signal,
+          concludeTurn: () => undefined,
+        } as unknown as ToolRunContext;
+        const execute = (name: string, value: unknown) =>
+          provision.tools
+            .find((tool) => tool.name === name)!
+            .execute(value, exec);
+        const calculation = (await execute(
+          "stock_calculate_valuation",
+          calculationRequest(),
+        )) as { calculationId: string };
+        const report = agentAnalysisReport();
+        const selection = valuationSelection(
+          valuationRecord(h.scope.date, h.scope.security.currency),
+        );
+        selection.methods[0]!.calculationIds = [calculation.calculationId];
+        await execute("stock_write_report", {
+          summary: report.summary,
+          ...report.content,
+          valuation: selection,
+        });
+        await execute("stock_write_handoff", reportHandoff(report));
+        await expect(execute("stock_submit", {})).rejects.toMatchObject({
+          code: "INVALID_INPUT",
+          message: expect.stringContaining("operatingForecasts"),
+        });
+        await execute("stock_write_report", { operatingForecasts: [] });
+        await execute("stock_write_handoff", reportHandoff(report));
+        await expect(execute("stock_submit", {})).rejects.toMatchObject({
+          code: "INVALID_INPUT",
+          message: expect.stringContaining("at least one forecast"),
+        });
+        const forecast = operatingForecast(h.scope, revenue);
+        await execute("stock_write_report", {
+          operatingForecasts: [
+            {
+              ...forecast,
+              baseline: { ...forecast.baseline, value: revenue + 1 },
+            },
+          ],
+        });
+        await execute("stock_write_handoff", reportHandoff(report));
+        await expect(execute("stock_submit", {})).rejects.toMatchObject({
+          code: "INVALID_INPUT",
+          message: expect.stringContaining(
+            "must match the saved operating table",
+          ),
+        });
+        await execute("stock_write_report", {
+          operatingForecasts: [
+            {
+              ...forecast,
+              forecast: {
+                ...forecast.forecast,
+                low: forecast.forecast.high + 1,
+              },
+            },
+          ],
+        });
+        await execute("stock_write_handoff", reportHandoff(report));
+        await expect(execute("stock_submit", {})).rejects.toMatchObject({
+          code: "INVALID_INPUT",
+          message: expect.stringContaining("finite ordered interval"),
+        });
+        await execute("stock_write_report", { operatingForecasts: [forecast] });
+        await execute("stock_write_handoff", reportHandoff(report));
+        expect(await execute("stock_submit", {})).toEqual({
+          status: "submitted",
+        });
+        const ref = h.runtime.runs
+          .view({ runId })
+          .tasks.find(({ taskId }) => taskId === context.claim.taskId)!
+          .outputRefs[0]!;
+        const saved = h.runtime.runs.readArtifact(ref).content;
+        expect(saved.body).toContain("## 经营预测");
+        expect(saved.body).toContain(`${revenue} ${forecast.unit}`);
+        expect(saved.payload).toMatchObject({
+          report: {
+            content: {
+              operatingForecasts: [forecast],
+              valuation: {
+                methods: [
+                  {
+                    calculations: [
+                      expect.objectContaining({
+                        calculationId: calculation.calculationId,
+                      }),
+                    ],
+                    valueRange: { low: 192, high: 240, unit: "USD/share" },
+                  },
+                ],
+              },
             },
           },
-        },
-      });
-    } finally {
-      await handle.dispose();
-    }
-  });
+        });
+      } finally {
+        await handle.dispose();
+      }
+    },
+  );
 
   it("rejects a missing recorded valuation catalogue", async () => {
     const h = await host();

@@ -200,6 +200,54 @@ export const valuationRecordSchema = object({
 });
 export type ValuationRecord = SchemaValue<typeof valuationRecordSchema>;
 
+const targetPriceRecordSchema = withOptional(
+  {
+    value: {
+      type: "number",
+      description:
+        "Nonnegative target price in the security's currency for context.decisionPolicy.horizonEndDate.",
+    },
+    method: text("Valuation method for the target price."),
+    assumptions: texts("Specific valuation assumptions; at least one item."),
+  },
+  {
+    calculationId: text("ID of the calculation producing the target price."),
+    currency: text("Security currency for target-date per-share values."),
+    sensitivities: array(
+      object({
+        label: text("Saved conditional scenario label."),
+        path: text("Changed input JSON Pointer."),
+        value: { type: "number" },
+        basis: text("Condition or rationale for the change."),
+        perShareValue: { type: "number" },
+      }),
+    ),
+    multipleModel: object({
+      type: choices("pe", "pb", "ps", "pcf", "ev_ebitda", "ev_revenue"),
+      slope: { type: "number" },
+      intercept: { type: "number" },
+    }),
+  },
+);
+const pricingForecastLocator = object({
+  taskId: text("Task ID of the fixed fundamentals report."),
+  table: text("Forecast baseline table ID."),
+  field: text("Forecast baseline field ID."),
+  periodEnd: text("Forecast period end, YYYY-MM-DD."),
+});
+const pricingForecastReference = object({
+  ...pricingForecastLocator.properties,
+  artifact: object({
+    runId: text("Run containing the forecast."),
+    artifactId: text("Fixed fundamentals report ID."),
+    revision: { type: "number" },
+  }),
+});
+export type PricingForecastLocator = SchemaValue<typeof pricingForecastLocator>;
+export type PricingForecastReference = SchemaValue<
+  typeof pricingForecastReference
+>;
+
 /** Model drafts select calculations; stored reports contain materialized results. */
 export function calculatedReportSections<
   Sections extends Record<string, unknown>,
@@ -211,11 +259,26 @@ export function calculatedReportSections<
   if (properties.valuation !== undefined)
     properties.valuation = nullable(valuationSelectionSchema);
   if (properties.targetPrice !== undefined)
-    properties.targetPrice = object({
-      calculationId: text(
-        "Required: ID of a purpose=target_price calculation with one nonnegative per-share result for the six-month target date.",
-      ),
-    });
+    properties.targetPrice = nullable(
+      object({
+        calculationId: text(
+          "ID of a purpose=target_price calculation with one nonnegative per-share result for the six-month target date.",
+        ),
+      }),
+    );
+  if (properties.targetPriceScenarios !== undefined)
+    properties.targetPriceScenarios = array(
+      object({
+        calculationId: text(
+          "ID of the saved target-date calculation for this scenario.",
+        ),
+        condition: text(
+          "Specific observable condition under which this pricing scenario applies.",
+        ),
+      }),
+    );
+  if (properties.pricingForecasts !== undefined)
+    properties.pricingForecasts = array(pricingForecastLocator);
   return properties;
 }
 
@@ -229,35 +292,95 @@ function withValuation<const Properties extends Record<string, ReportSchema>>(
   };
 }
 
-export const agentReportSchemas = {
-  analysis: envelope(
-    withValuation({
-      currentState: texts(
-        "Key facts, period changes and business implications; at least one item.",
+export const operatingForecastSchema = object({
+  metric: text("Name of the operating metric being forecast."),
+  unit: text("Exact baseline table column unit, also used for the forecast."),
+  baseline: object({
+    table: text("Fixed operating collection table ID."),
+    field: text("Column ID for the same metric as the forecast."),
+    rowIndex: {
+      type: "number" as const,
+      description: "Zero-based integer from the fixed collection row.",
+    },
+    periodEnd: text("Observed comparable reporting period end, YYYY-MM-DD."),
+    value: { type: "number" as const },
+    publishedDate: nullable(
+      text("Source-provided disclosure date, or null when unavailable."),
+    ),
+    availableAt: nullable(
+      text(
+        "Observation disclosure timestamp as recorded, or null when unavailable.",
       ),
-      analysisModel: object({
-        drivers: texts(
-          "Main business variables driving outcomes; at least one item.",
-        ),
-        mechanism: text("How the variables interact and affect the company."),
-        assumptions: texts("Assumptions required by the model."),
-        alternativeExplanations: texts(
-          "Other substantive explanations for the same observations.",
-        ),
-      }),
-      outlook,
-      risks,
-      handoff: object({
-        implications: texts("Business conclusions for downstream research."),
-        openQuestions: texts(
-          "Unresolved questions that affect the assessment.",
-        ),
-        limitations: texts(
-          "Specific evidence gaps and their effects on the assessment.",
-        ),
-      }),
-    }),
+    ),
+  }),
+  forecast: object({
+    periodEnd: text("Future comparable reporting period end, YYYY-MM-DD."),
+    low: { type: "number" as const },
+    high: { type: "number" as const },
+    expectedDisclosureDate: nullable(
+      text("Expected disclosure date, YYYY-MM-DD, or null when unknown."),
+    ),
+  }),
+  mechanism: text(
+    "Derive the range from the comparable baseline and traceable evidence. Cite the underlying driver observations and their periods.",
   ),
+  invalidation: text(
+    "Specific observable event or threshold that would invalidate the forecast.",
+  ),
+});
+export type OperatingForecast = SchemaValue<typeof operatingForecastSchema>;
+
+const analysisContentSchema = withValuation({
+  currentState: texts(
+    "Key facts, period changes and business implications; at least one item.",
+  ),
+  analysisModel: object({
+    drivers: texts(
+      "Main business variables driving outcomes; at least one item.",
+    ),
+    mechanism: text("How the variables interact and affect the company."),
+    assumptions: texts("Assumptions required by the model."),
+    alternativeExplanations: texts(
+      "Other substantive explanations for the same observations.",
+    ),
+  }),
+  outlook,
+  risks,
+  handoff: object({
+    implications: texts("Business conclusions for downstream research."),
+    openQuestions: texts("Unresolved questions that affect the assessment."),
+    limitations: texts(
+      "Specific evidence gaps and their effects on the assessment.",
+    ),
+  }),
+});
+
+export const agentReportSchemas = {
+  analysis: envelope({
+    ...analysisContentSchema,
+    properties: {
+      ...analysisContentSchema.properties,
+      operatingFacts: array(
+        object({
+          metric: choices(
+            "deliveries",
+            "orders",
+            "sales_volume",
+            "store_count",
+            "capacity",
+            "product_price",
+            "market_share",
+          ),
+          subject: text("Product, segment or business location measured."),
+          periodEnd: text("End date of the observation, YYYY-MM-DD."),
+          value: { type: "number" },
+          unit: text("Original measurement unit."),
+          sourceUrl: text("Exact URL in a fixed public search result."),
+        }),
+      ),
+      operatingForecasts: array(operatingForecastSchema),
+    },
+  }),
   debate: envelope(
     object({
       arguments: array(
@@ -308,45 +431,48 @@ export const agentReportSchemas = {
     }),
   ),
   decision_draft: envelope(
-    withValuation({
-      thesis: texts(
-        "Main investment rationale and business drivers; at least one item.",
-      ),
-      targetPrice: nullable(
-        withOptional(
-          {
-            value: {
-              type: "number",
-              description:
-                "Nonnegative target price in the security's currency for context.decisionPolicy.horizonEndDate.",
-            },
-            method: text("Valuation method for the target price."),
-            assumptions: texts(
-              "Specific valuation assumptions; at least one item.",
-            ),
-          },
-          {
-            calculationId: text(
-              "ID of the calculation producing the target price.",
-            ),
-          },
+    withOptional(
+      {
+        thesis: texts(
+          "Main investment rationale and business drivers; at least one item.",
         ),
-      ),
-      risks: texts("Main loss risks determining investment outcomes."),
-      riskResponses: array(
-        object({
-          issueId: text("Risk business ID from the inputs to address."),
-          disposition: choices("accepted", "constrained", "unresolved"),
-          reason: text(
-            "Rationale for accepting the risk, constraining the decision or leaving it unresolved.",
+        targetPrice: nullable(targetPriceRecordSchema),
+        risks: texts("Main loss risks determining investment outcomes."),
+        riskResponses: array(
+          object({
+            issueId: text("Risk business ID from the inputs to address."),
+            disposition: choices("accepted", "constrained", "unresolved"),
+            reason: text(
+              "Rationale for accepting the risk, constraining the decision or leaving it unresolved.",
+            ),
+          }),
+        ),
+        invalidationConditions: texts(
+          "Specific observations that change the investment thesis or trigger exposure adjustments or revaluation.",
+        ),
+        limitations: texts("Specific evidence gaps affecting the decision."),
+      },
+      {
+        valuation: nullable(valuationRecordSchema),
+        thesisSources: array(
+          texts(
+            "Task IDs of the fixed reports supporting the corresponding thesis, in thesis order.",
           ),
-        }),
-      ),
-      invalidationConditions: texts(
-        "Specific observations that change the investment thesis or trigger exposure adjustments or revaluation.",
-      ),
-      limitations: texts("Specific evidence gaps affecting the decision."),
-    }),
+        ),
+        targetPriceScenarios: array(
+          object({
+            condition: text(
+              "Specific observable condition under which this pricing scenario applies.",
+            ),
+            targetPrice: targetPriceRecordSchema,
+          }),
+        ),
+        targetPriceLimitation: text(
+          "When targetPrice is null, identify the missing input or unsupported assumption and the specific observation that would allow pricing.",
+        ),
+        pricingForecasts: array(pricingForecastReference),
+      },
+    ),
   ),
   digest: envelope(
     object({

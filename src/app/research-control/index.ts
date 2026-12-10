@@ -76,6 +76,8 @@ export interface ResearchApplicationPorts extends Omit<
     RunReader,
     | "view"
     | "readRunView"
+    | "readRunWithReports"
+    | "priorResearchCandidates"
     | "readDefinition"
     | "inputCatalog"
     | "readInput"
@@ -211,6 +213,7 @@ export class ResearchApplication implements ResearchActions {
         const view = await openResearch(
           {
             collection: this.ports.collection,
+            runs: this.ports.runs,
             now: () => new Date(),
             openRun: (input, id) => {
               const opened = this.ports.openRun(owner, input, id);

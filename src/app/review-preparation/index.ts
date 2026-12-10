@@ -12,6 +12,12 @@ import { createReportReader } from "../report-reader.js";
 import type { ReviewInput } from "../review-input.js";
 import { ReviewSession, type ReviewSessionPorts } from "../review-session.js";
 import { createReviewTools } from "./tools.js";
+import {
+  compareOperatingForecasts,
+  renderOperatingComparisons,
+} from "./operating.js";
+import type { CollectionAccess } from "../../contracts/collection.js";
+import type { ResearchArtifactVersion } from "../../contracts/artifact-payloads.js";
 
 export interface ReviewRequestPorts {
   runs: Pick<
@@ -20,6 +26,10 @@ export interface ReviewRequestPorts {
   >;
   memory: ReviewSessionPorts["memory"];
   queryReturns: QueryMemoryReturns;
+  collectFundamentals: (
+    scope: ResearchScope,
+    signal: AbortSignal,
+  ) => ReturnType<CollectionAccess["collectNode"]>;
   sourceHealth(scope: ResearchScope): readonly SourceHealth[];
   policy: QueryPolicy;
   recallTool(): ToolDefinition;
@@ -32,16 +42,46 @@ export interface PreparedReview {
   result(): { ref: MemoryRef; outcome: string; note: string };
 }
 
-export function prepareReviewRequest(
+export async function prepareReviewRequest(
   ports: ReviewRequestPorts,
   input: ReviewInput,
   signal: AbortSignal,
-): PreparedReview {
+): Promise<PreparedReview> {
   signal.throwIfAborted();
   const inputs = new ArtifactInputs(ports.runs);
-  const reports = inputs
-    .closure(input.outputRefs)
-    .filter(({ content }) => content.kind !== "collection");
+  const fixedInputs = inputs.closure(input.outputRefs);
+  const reports = fixedInputs.filter(
+    ({ content }) => content.kind !== "collection",
+  );
+  const fundamentals = reports.find(
+    ({ taskId }) => taskId === "analysis.fundamentals",
+  ) as ResearchArtifactVersion | undefined;
+  const content = fundamentals?.content;
+  const forecasts =
+    content?.kind === "analysis" && "report" in content.payload
+      ? (content.payload.report.content.operatingForecasts ?? [])
+      : [];
+  const operatingComparisons =
+    forecasts.length === 0
+      ? []
+      : compareOperatingForecasts(
+          forecasts,
+          inputs
+            .closure(fundamentals!.content.inputRefs)
+            .flatMap(({ content }) =>
+              content.kind === "collection"
+                ? content.payload.snapshot.packets.map(
+                    ({ envelope }) => envelope.data,
+                  )
+                : [],
+            ),
+          forecasts.some(
+            ({ forecast }) => forecast.periodEnd <= input.scope.date,
+          )
+            ? await ports.collectFundamentals(input.scope, signal)
+            : null,
+          input.scope,
+        );
   const currentReports = input.outputRefs.map((ref) => inputs.artifact(ref));
   const reader = createReportReader(reports, []);
   const selectedDecision =
@@ -74,7 +114,13 @@ export function prepareReviewRequest(
   );
   const submission = createSubmission("review", (report, exec) => {
     signal.throwIfAborted();
-    return session.submit(report, exec.agent!.id, exec.callId, exec.signal);
+    return session.submit(
+      report,
+      exec.agent!.id,
+      exec.callId,
+      exec.signal,
+      renderOperatingComparisons(operatingComparisons),
+    );
   });
   return {
     scope: input.scope,
@@ -92,6 +138,7 @@ export function prepareReviewRequest(
         runId: input.runId,
         originalScope: input.originalScope,
         referencePrice,
+        operatingComparisons,
         reportCatalog: reader.catalog,
         availableSources: ports
           .sourceHealth(input.scope)

@@ -7,6 +7,15 @@ import type {
 import { renderDecisionReport } from "../../src/report/decision.js";
 import { renderArtifact } from "../../src/report/render.js";
 import { valuationRecord } from "../fixtures/valuation.js";
+import { materializeTargetPrice } from "../../src/services/valuation/reports.js";
+import { evaluateValuation } from "../../src/valuation/index.js";
+import { priceRating } from "../../src/valuation/rating-policy.js";
+import type {
+  ValuationCalculation,
+  ValuationRequest,
+} from "../../src/contracts/valuation.js";
+import { sensitivityRequest } from "../../src/valuation/requests.js";
+import { US_SECURITY } from "../fixtures/market.js";
 
 const ref = { runId: "run", artifactId: "draft", revision: 2 };
 const source = {
@@ -88,6 +97,155 @@ function section(
 }
 
 describe("renderDecisionReport", () => {
+  it.each([
+    {
+      name: "BYD",
+      observed: 71.56,
+      shares: 91.17197565,
+      inputs: { multipleType: "pe", netIncome: 413.518, multiples: [16] },
+      alternatives: [15, 16.5],
+      stable: "价格方向随情景变化，评级一致",
+      expected: [
+        "68.0337 CNY/股（下跌，中性）",
+        "74.8371 CNY/股（上涨，中性）",
+      ],
+      threshold: "PE 达到 15.7775 倍",
+      central: "72.5693 CNY/股",
+      rating: "neutral",
+    },
+    {
+      name: "Yonghui",
+      observed: 2.98,
+      shares: 89.25037165,
+      inputs: { multipleType: "ps", revenue: 450, multiples: [0.54] },
+      alternatives: [0.561, 0.562, 0.563],
+      stable: "价格方向一致，评级随情景变化",
+      expected: [
+        "2.82856 CNY/股（下跌，减持）",
+        "2.8336 CNY/股（下跌，中性）",
+        "2.83864 CNY/股（下跌，中性）",
+      ],
+      threshold: "-5% 对应 0.561484 倍",
+      central: "2.72268 CNY/股",
+      rating: "underweight",
+    },
+  ] as const)(
+    "renders $name's price-direction and rating boundaries from calculated scenarios",
+    ({
+      observed,
+      shares,
+      inputs,
+      alternatives,
+      stable,
+      expected,
+      threshold,
+      central,
+      rating,
+    }) => {
+      const multiples = [...inputs.multiples];
+      const request: ValuationRequest = {
+        methodId: "comparable_multiples",
+        purpose: "target_price",
+        amountUnit: "million",
+        shares: { value: shares * 100, unit: "million" },
+        inputs:
+          inputs.multipleType === "pe"
+            ? {
+                multipleType: "pe",
+                netIncome: inputs.netIncome * 100,
+                multiples,
+              }
+            : { multipleType: "ps", revenue: inputs.revenue * 100, multiples },
+        assumptions: ["情景保留相同经营预测。"],
+        provenance: [
+          { path: "/inputs", kind: "assumed", basis: "报告所述财务预测。" },
+          { path: "/shares", kind: "observed", basis: "报告所述股数。" },
+        ],
+        sensitivities: alternatives.map((value) => ({
+          label: "估值倍数变化",
+          path: "/inputs/multiples/0",
+          value,
+          basis: "经营预测固定。",
+        })),
+      };
+      const date = "2024-12-30";
+      const evaluate = (input: ValuationRequest) =>
+        evaluateValuation(input, "CNY", new Map(), date);
+      const record: ValuationCalculation = {
+        kind: "valuation-calculation",
+        calculationId: "case",
+        runId: "run",
+        taskId: "manager.decision",
+        attempt: 1,
+        engineVersion: "2",
+        methodVersion: "6",
+        currency: "CNY",
+        valueDate: date,
+        createdAt: "2024-06-30T20:00:00.000Z",
+        request,
+        result: evaluate(request),
+        sensitivities: request.sensitivities.map((scenario) => ({
+          ...scenario,
+          result: evaluate(
+            sensitivityRequest(request, scenario.path, scenario.value),
+          ),
+        })),
+      };
+      const decision = result();
+      const targetPrice = materializeTargetPrice(
+        {
+          scope: {
+            security: { ...US_SECURITY, currency: "CNY" },
+            date: "2024-06-30",
+            cutoff: decision.cutoff,
+          },
+          read: () => record,
+        },
+        record.calculationId,
+      );
+      decision.horizonEndDate = date;
+      decision.rating = priceRating(observed, targetPrice.value);
+      expect(decision.rating).toBe(rating);
+      decision.computedReturn = targetPrice.value / observed - 1;
+      decision.ratingPolicy = "absolute-price-6m/1";
+      decision.report = {
+        summary: "比较同一预测下的不同定价假设。",
+        content: {
+          thesis: ["经营预测固定。"],
+          targetPrice,
+          pricingForecasts: [
+            {
+              taskId: "analysis.fundamentals",
+              table: "financial.fixture",
+              field: inputs.multipleType === "pe" ? "profit" : "revenue",
+              periodEnd: date,
+              artifact: { ...ref, artifactId: "fundamentals" },
+            },
+          ],
+          risks: [],
+          riskResponses: [],
+          invalidationConditions: [],
+          limitations: [],
+        },
+      };
+      const report = renderDecisionReport(
+        decision,
+        {
+          base: { ...base, value: observed, unit: "CNY/share" },
+          target: { ...target, value: targetPrice.value, unit: "CNY/share" },
+        },
+        [],
+      );
+      expect(report).toContain(stable);
+      expect(report).toContain(threshold);
+      expect(report).toContain(`目标价格：${central}（估计）`);
+      expect(report).toContain(
+        "[基本面报告版本 2](artifacts/fundamentals/2.json)",
+      );
+      for (const line of expected) expect(report).toContain(line);
+    },
+  );
+
   it("shows the fundamentals value range with the observed and estimated prices", () => {
     const baseline = valuationRecord("2024-06-30", "USD", true);
     const report = renderDecisionReport(

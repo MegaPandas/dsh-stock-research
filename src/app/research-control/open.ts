@@ -17,6 +17,8 @@ import {
 import { createQuickInput, QUICK_RESEARCH_STAGES } from "../plan/quick.js";
 import { createDeepInput, DEEP_RESEARCH_STAGES } from "../plan/deep.js";
 import { attachResearchStages } from "../research-stages.js";
+import type { RunReader } from "../../contracts/run-access.js";
+import { capturePriorResearch } from "../prior-research.js";
 
 export interface OpenResearchRequest {
   scope: ResearchScope;
@@ -28,6 +30,10 @@ export interface OpenResearchRequest {
   requestId: string;
 }
 export interface OpenResearchPorts {
+  runs: Pick<
+    RunReader,
+    "priorResearchCandidates" | "readRunWithReports" | "readArtifact"
+  >;
   collection: {
     collectNode(
       scope: ResearchScope,
@@ -80,5 +86,11 @@ export async function openResearch(
     input.versions.normalization[key] = version.normalizationVersion;
   }
   input.inputs.push(request.modelInput);
+  const prior = capturePriorResearch(
+    ports.runs,
+    scope,
+    ports.runs.priorResearchCandidates(scope),
+  );
+  if (prior !== null) input.inputs.push(prior);
   return ports.openRun(input, request.requestId);
 }

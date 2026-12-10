@@ -19,7 +19,7 @@ import {
   SHARED_BRIEFS,
 } from "./inputs.js";
 
-export const DEEP_MODE_VERSION = "deep/9";
+export const DEEP_MODE_VERSION = "deep/10";
 const ANALYSTS = [
   "analysis.market",
   "analysis.fundamentals",
@@ -96,7 +96,10 @@ export function createDeepInput(
         },
         ANALYST_COLLECTION_NODES[id] === undefined
           ? []
-          : [`data.${ANALYST_COLLECTION_NODES[id]}`],
+          : [
+              `data.${ANALYST_COLLECTION_NODES[id]}`,
+              ...(id === "analysis.fundamentals" ? ["analysis.public"] : []),
+            ],
         ["analysis"],
       ),
       ...(id === "analysis.fundamentals"

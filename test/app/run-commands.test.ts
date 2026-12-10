@@ -267,6 +267,10 @@ describe("explicit run control commands", () => {
           request,
         ).calculationId;
         const report = agentAnalysisReport();
+        report.content.operatingForecasts = [];
+        report.content.handoff.limitations = [
+          "固定快照未提供可核验的经营基准。",
+        ];
         report.content.valuation = valuationRecord(
           input.scope.date,
           input.scope.security.currency,
@@ -753,6 +757,10 @@ describe("run commands during real producers", () => {
         if (!saved) attempts.push(recordedInput);
         const report = agentAnalysisReport();
         if (role.task.id === "analysis.fundamentals") {
+          report.content.operatingForecasts = [];
+          report.content.handoff.limitations = [
+            "固定快照未提供可核验的经营基准。",
+          ];
           fundamentalsCalculation = lastToolResult<{ calculationId: string }>(
             request,
           ).calculationId;

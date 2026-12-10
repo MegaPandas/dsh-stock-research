@@ -119,7 +119,7 @@ describe("quick application plan", () => {
         ?.instruction,
     ).toContain("latest completed daily bar");
     expect(input.versions.mode).toBe(QUICK_MODE_VERSION);
-    expect(QUICK_MODE_VERSION).toBe("quick/11");
+    expect(QUICK_MODE_VERSION).toBe("quick/12");
     expect(
       input.definition.tasks
         .filter(({ valuation }) => valuation !== undefined)

@@ -74,6 +74,7 @@ export class ReviewSession {
     identity: string,
     callId: string,
     signal: AbortSignal,
+    operatingNote = "",
   ): Promise<MemoryRef> {
     signal.throwIfAborted();
     const note =
@@ -113,7 +114,7 @@ export class ReviewSession {
       {
         previous: this.previous,
         outcome: report.summary,
-        note,
+        note: [note, operatingNote].filter(Boolean).join("\n\n"),
         evidence: this.evidence,
         returns,
       },

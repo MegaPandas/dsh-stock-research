@@ -4,6 +4,7 @@ import type { NumericClaim } from "../contracts/artifacts.js";
 import type { ArtifactRef, ResearchScope } from "../contracts/data.js";
 import type { StageHandoff } from "../contracts/stage-handoff.js";
 import { renderAgentReport } from "../report/agent-report.js";
+import { ResearchError } from "../contracts/errors.js";
 import { decisionPolicy, priceRating } from "../valuation/rating-policy.js";
 
 type ResearchReportKind =
@@ -14,6 +15,7 @@ interface AgentArtifactContext {
   specialty: string;
   title: string;
   inputRefs: ArtifactRef[];
+  reportRefs?: ReadonlyMap<string, ArtifactRef>;
   currency: string;
   scope: ResearchScope;
   referencePrice: { artifact: ArtifactRef; claim: NumericClaim } | null;
@@ -103,6 +105,16 @@ export function assembleAgentArtifact(
     limitations,
   } = decision.content;
   const policy = decisionPolicy(context.scope.date);
+  const sources = decision.content.thesisSources;
+  if (
+    sources !== undefined &&
+    (sources.length !== thesis.length ||
+      sources.some((items) => items.length === 0))
+  )
+    throw new ResearchError(
+      "INVALID_INPUT",
+      "thesisSources must cite at least one fixed report for each thesis.",
+    );
   return {
     ...envelope,
     kind,
@@ -130,7 +142,19 @@ export function assembleAgentArtifact(
         targetPrice?.value ?? null,
       ),
       horizonEndDate: policy.horizonEndDate,
-      thesis: thesis.map(statement),
+      thesis: thesis.map((text, index) => ({
+        text,
+        numbers: [],
+        evidence: [...new Set(sources?.[index] ?? [])].map((taskId) => {
+          const ref = context.reportRefs?.get(taskId);
+          if (ref === undefined)
+            throw new ResearchError(
+              "INVALID_INPUT",
+              `Unknown thesis source task: ${taskId}`,
+            );
+          return ref;
+        }),
+      })),
       basePrice:
         context.referencePrice === null
           ? null

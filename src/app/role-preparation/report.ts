@@ -10,6 +10,9 @@ import { validateRoleValuation } from "../../valuation/report-policy.js";
 import { referencePrice, type RegisteredTable } from "../reference-price.js";
 import type { ValuationMethods } from "../valuation-methods.js";
 import { latestPublicSearchTime } from "./public-search.js";
+import type { ResearchData } from "../../contracts/research.js";
+import { parseLocalDate } from "../../contracts/time.js";
+import { ResearchError } from "../../contracts/errors.js";
 import { roleReportInput } from "./report-input.js";
 import type { RoleServices } from "./services.js";
 
@@ -28,6 +31,7 @@ export function prepareRoleReport(
   kind: RoleReportKind,
   inputs: {
     inputRefs: readonly ArtifactRef[];
+    reportRefs: ReadonlyMap<string, ArtifactRef>;
     tables: readonly RegisteredTable[];
     price: ArtifactNumber | null;
     valuationMethods?: ValuationMethods;
@@ -53,6 +57,43 @@ export function prepareRoleReport(
     exec: ToolRunContext,
     stageHandoff?: StageHandoff,
   ) => {
+    if (publicRole) {
+      const facts =
+        (report as AgentReport<"analysis">).content.operatingFacts ?? [];
+      if (facts.length > 0) {
+        const reference = services.runs.referenceContext(claim.runId);
+        const attempts = new Set([
+          claim.attempt,
+          ...reference.continuedAttempts(claim.taskId, claim.attempt),
+        ]);
+        const links = new Set(
+          reference.evidence
+            .filter(
+              (item) =>
+                item.taskId === claim.taskId && attempts.has(item.attempt),
+            )
+            .flatMap(({ evidenceId }) => {
+              const { request, envelope } =
+                services.runs.readEvidence<ResearchData>({
+                  runId: claim.runId,
+                  evidenceId,
+                });
+              return request.dataset === "research"
+                ? envelope.data.items.map((item) => item.url)
+                : [];
+            }),
+        );
+        for (const fact of facts)
+          if (
+            !links.has(fact.sourceUrl) ||
+            parseLocalDate(fact.periodEnd) > scope.date
+          )
+            throw new ResearchError(
+              "INVALID_INPUT",
+              "Operating facts must cite a saved search URL and an observation period ending by the research date.",
+            );
+      }
+    }
     if (valuationMethods !== undefined)
       validateRoleValuation(
         report,
@@ -68,6 +109,7 @@ export function prepareRoleReport(
         specialty: definition.executor.specialty,
         title: `${scope.security.symbol} ${labels[kind]}`,
         inputRefs: [...inputRefs],
+        reportRefs: inputs.reportRefs,
         currency: scope.security.currency,
         referencePrice: price,
         scope,
@@ -101,13 +143,28 @@ export function prepareRoleReport(
       previous?.stageHandoff === undefined
         ? {}
         : { seed: previous.stageHandoff },
-    requiredContentSections:
-      definition.valuation === undefined ? [] : ["valuation"],
+    requiredContentSections: [
+      ...(claim.taskId === "manager.decision" &&
+      definition.instructionVersion >= 3
+        ? ["thesisSources"]
+        : []),
+      ...(definition.valuation === undefined ? [] : ["valuation"]),
+      ...(claim.taskId === "analysis.fundamentals" &&
+      definition.instructionVersion >= 3
+        ? ["operatingForecasts"]
+        : []),
+    ],
     input: roleReportInput(
       kind,
       services.runs,
       claim.runId,
       valuationMethods !== undefined,
+      publicRole
+        ? "operatingFacts"
+        : claim.taskId === "analysis.fundamentals"
+          ? "operatingForecasts"
+          : undefined,
+      inputs.reportRefs,
     ),
   });
   return {

@@ -50,7 +50,10 @@ import {
 import { createValuationOperations } from "../../src/host/valuation-operations.js";
 import { createReportDraft } from "../../src/host/report-draft.js";
 import { roleReportInput } from "../../src/app/role-preparation/report-input.js";
-import { agentAnalysisReport } from "../fixtures/analysis-report.js";
+import {
+  agentAnalysisReport,
+  operatingForecast,
+} from "../fixtures/analysis-report.js";
 import { US_SECURITY } from "../fixtures/market.js";
 import { renderValuation } from "../../src/report/valuation.js";
 import * as valuationLabels from "../../src/report/valuation-labels.js";
@@ -1802,8 +1805,11 @@ it.each(["different-value", "missing-calculation"] as const)(
         ...roleTask("digest", ["digest"]),
         executor: { kind: "service", service: "digest" },
       },
+      roleTask("analysis.fundamentals"),
       {
         ...roleTask("portfolio-price", ["decision_draft"]),
+        dependsOn: ["digest", "analysis.fundamentals"],
+        inputTasks: ["digest", "analysis.fundamentals"],
         valuation: "decision",
         executor: { kind: "role", role: "manager", specialty: "decision" },
       },
@@ -1832,6 +1838,37 @@ it.each(["different-value", "missing-calculation"] as const)(
       ],
       "digest",
     ).refs[0]!;
+    const owner = { runId: f.operation.runId, identity: "coordinator" };
+    const fundamentalsTask = f.runs.claim(
+      owner,
+      "analysis.fundamentals",
+      "forecast",
+    );
+    const forecastReport = agentAnalysisReport();
+    const forecast = operatingForecast(f.input.definition.scope);
+    forecastReport.content.operatingForecasts = [forecast];
+    const fundamentals = f.runs.commitArtifact(
+      {
+        ...f.operation,
+        taskId: fundamentalsTask.taskId,
+        attempt: fundamentalsTask.attempt,
+      },
+      [
+        prepareArtifactCommit(
+          assembleAgentArtifact("analysis", forecastReport, {
+            taskId: fundamentalsTask.taskId,
+            specialty: "fundamentals",
+            title: "Fixed fundamentals",
+            inputRefs: [],
+            currency: "USD",
+            scope: f.input.definition.scope,
+            referencePrice: null,
+          }),
+          [],
+        ),
+      ],
+      "forecast",
+    ).refs[0]!;
     const claimed = f.runs.claim(
       { runId: f.operation.runId, identity: "coordinator" },
       "portfolio-price",
@@ -1854,10 +1891,31 @@ it.each(["different-value", "missing-calculation"] as const)(
     );
     inputs.purpose = "target_price";
     const target = calculateValuation(f.runs, operation, inputs, "target");
+    const locator = {
+      taskId: fundamentalsTask.taskId,
+      table: forecast.baseline.table,
+      field: forecast.baseline.field,
+      periodEnd: forecast.forecast.periodEnd,
+    };
+    const draftInput = roleReportInput(
+      "decision_draft",
+      f.runs,
+      operation.runId,
+      true,
+      undefined,
+      new Map([[locator.taskId, fundamentals]]),
+    );
+    const resolved = draftInput.resolve({ pricingForecasts: [locator] });
+    expect(resolved.pricingForecasts).toEqual([
+      { ...locator, artifact: fundamentals },
+    ]);
     const report: AgentReport<"decision_draft"> = {
       summary: "Synthetic decision",
       content: {
         thesis: ["Synthetic thesis"],
+        pricingForecasts: resolved.pricingForecasts as NonNullable<
+          AgentReport<"decision_draft">["content"]["pricingForecasts"]
+        >,
         targetPrice: materializeTargetPrice(
           createValuationReader(f.runs, operation.runId),
           target.calculationId,
@@ -1888,7 +1946,7 @@ it.each(["different-value", "missing-calculation"] as const)(
       taskId: operation.taskId,
       specialty: "decision",
       title: "Computed decision",
-      inputRefs: [digest],
+      inputRefs: [digest, fundamentals],
       currency: "USD",
       scope: f.input.definition.scope,
       referencePrice: null,
@@ -1897,6 +1955,29 @@ it.each(["different-value", "missing-calculation"] as const)(
     expect(() =>
       service.validateArtifact(operation, [artifact], "correct"),
     ).not.toThrow();
+    if (artifact.kind !== "decision_draft")
+      throw new Error("Expected decision draft");
+    const withInvalidReference = structuredClone(artifact);
+    (
+      withInvalidReference.payload.report as AgentReport<"decision_draft">
+    ).content.pricingForecasts![0]!.periodEnd = "2030-09-30";
+    expect(() =>
+      service.validateArtifact(
+        operation,
+        [withInvalidReference],
+        "wrong-period",
+      ),
+    ).toThrow(/each citation must match/);
+    const withoutReference = structuredClone(artifact);
+    delete (withoutReference.payload.report as AgentReport<"decision_draft">)
+      .content.pricingForecasts;
+    expect(() =>
+      service.validateArtifact(
+        operation,
+        [withoutReference],
+        "missing-forecast",
+      ),
+    ).toThrow(/cite at least one fixed operating forecast/);
     const forged = structuredClone(artifact);
     const targetClaim = forged.claims.find(
       ({ id }) => id === "decision.target",

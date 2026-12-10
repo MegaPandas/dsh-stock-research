@@ -1,7 +1,83 @@
 import { ToolCallId, type StreamChunk } from "@deepseek-ai/dsh-llm";
 import type { AnalysisReport } from "../../src/contracts/artifact-payloads.js";
-import type { AgentReport } from "../../src/contracts/agent-reports.js";
+import type {
+  AgentReport,
+  OperatingForecast,
+  PricingForecastLocator,
+} from "../../src/contracts/agent-reports.js";
+import type { CollectionPacket } from "../../src/contracts/collection.js";
+import type { ResearchScope } from "../../src/contracts/data.js";
 import { valuationSelection } from "./valuation.js";
+
+export function operatingForecast(
+  scope: ResearchScope,
+  value = 100,
+): OperatingForecast {
+  const year = Number(scope.date.slice(0, 4));
+  return {
+    metric: "年度营业收入",
+    unit: scope.security.currency,
+    baseline: {
+      table: "financial.fixture",
+      field: "revenue",
+      rowIndex: 0,
+      periodEnd: `${year - 1}-09-30`,
+      value,
+      publishedDate: `${year - 1}-10-31`,
+      availableAt: `${year - 1}-10-31T00:00:00.000Z`,
+    },
+    forecast: {
+      periodEnd: `${year + 1}-09-30`,
+      low: value * 1.05,
+      high: value * 1.1,
+      expectedDisclosureDate: `${year + 1}-10-31`,
+    },
+    mechanism: "按可比营业收入和订单兑现速度估计增长。",
+    invalidation: "新订单增速低于 5%。",
+  };
+}
+
+export function operatingPacket(
+  scope: ResearchScope,
+  value = 100,
+): CollectionPacket {
+  const { baseline, unit } = operatingForecast(scope, value);
+  return {
+    id: baseline.table,
+    envelope: {
+      dataset: "fundamentals",
+      data: {
+        table: baseline.table,
+        title: "Fixture reported operating revenue",
+        columns: { revenue: { label: "Revenue", unit } },
+        rows: [
+          {
+            date: baseline.periodEnd,
+            asOf: `${baseline.periodEnd}T00:00:00.000Z`,
+            availableAt: baseline.availableAt,
+            publishedDate: baseline.publishedDate,
+            complete: true,
+            values: { revenue: value },
+          },
+        ],
+      },
+      source: {
+        provider: "fixture",
+        url: "urn:stock-research:test:operating-revenue",
+        adapterVersion: "1",
+        normalizationVersion: "1",
+      },
+      asOf: `${baseline.periodEnd}T00:00:00.000Z`,
+      availableAt: baseline.availableAt,
+      retrievedAt: scope.cutoff,
+      cutoff: scope.cutoff,
+      ageMs: 0,
+      stale: false,
+      historicalKnowledge: "verified",
+      gaps: [],
+    },
+  };
+}
 
 export function analysisReport(): AnalysisReport {
   return {
@@ -84,6 +160,7 @@ export async function* reportSubmission(
   report: AgentReport,
   requestId = "submit-report",
   includeHandoff = true,
+  pricingForecasts?: readonly PricingForecastLocator[],
 ): AsyncIterable<StreamChunk> {
   yield* submitCalls(
     [
@@ -91,6 +168,7 @@ export async function* reportSubmission(
         name: "stock_write_report",
         arguments: {
           summary: report.summary,
+          ...(pricingForecasts === undefined ? {} : { pricingForecasts }),
           ...Object.fromEntries(
             Object.entries(report.content).map(([section, value]) => [
               section,
@@ -105,7 +183,16 @@ export async function* reportSubmission(
                     typeof value === "object" &&
                     "calculationId" in value
                   ? { calculationId: value.calculationId }
-                  : value,
+                  : section === "targetPriceScenarios"
+                    ? (
+                        value as NonNullable<
+                          AgentReport<"decision_draft">["content"]["targetPriceScenarios"]
+                        >
+                      ).map(({ condition, targetPrice }) => ({
+                        condition,
+                        calculationId: targetPrice.calculationId,
+                      }))
+                    : value,
             ]),
           ),
         },

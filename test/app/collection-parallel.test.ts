@@ -438,8 +438,28 @@ describe("application collection branches", () => {
     expect(f.h.runtime.runs.view({ runId: runId! }).scope.cutoff).toBe(cutoff);
     expect(readCollection(f.h.runtime.runs, runId!)!.scope.cutoff).toBe(cutoff);
     f.macro.released.resolve();
-    expect((await f.h.waitForResearch(ack))?.result.kind).toBe("success");
+    const outcome = (await f.h.waitForResearch(ack))?.result;
+    expect(outcome?.kind, outcome?.text).toBe("success");
     const final = f.h.runtime.runs.view({ runId: runId! });
+    const fundamentalsRef = task(final, "analysis.fundamentals").outputRefs[0]!;
+    const managerRef = task(final, "manager.decision").outputRefs[0]!;
+    expect(
+      f.h.runtime.runs.readArtifact(managerRef).content.payload,
+    ).toMatchObject({
+      report: {
+        content: {
+          pricingForecasts: [
+            {
+              taskId: "analysis.fundamentals",
+              table: "financial.indicators",
+              field: "TOTALOPERATEREVE",
+              periodEnd: "2025-09-30",
+              artifact: fundamentalsRef,
+            },
+          ],
+        },
+      },
+    });
     const financialRef = task(final, "data.fundamentals").outputRefs[0]!;
     const financial = f.h.runtime.runs.readArtifact(financialRef).content
       .payload as ArtifactPayloads["collection"];

@@ -2,8 +2,11 @@ import {
   agentReportSchemas,
   calculatedReportSections,
   type AgentReportKind,
+  type PricingForecastLocator,
   type ValuationSelection,
 } from "../../contracts/agent-reports.js";
+import type { ArtifactRef } from "../../contracts/data.js";
+import { ResearchError } from "../../contracts/errors.js";
 import type { ReportDraftInput } from "../../host/report-draft.js";
 import type { RunReader } from "../../contracts/run-access.js";
 import { createValuationReader } from "../../services/valuation/records.js";
@@ -17,6 +20,8 @@ export function roleReportInput(
   runs: Pick<RunReader, "referenceContext" | "inputCatalog" | "readInput">,
   runId: string,
   valuationEnabled: boolean,
+  analysisSection?: "operatingForecasts" | "operatingFacts",
+  reportRefs?: ReadonlyMap<string, ArtifactRef>,
 ): ReportDraftInput {
   const schema = agentReportSchemas[kind];
   const sections = calculatedReportSections({
@@ -24,6 +29,9 @@ export function roleReportInput(
     ...schema.properties.content.properties,
   });
   if (!valuationEnabled) delete sections.valuation;
+  if (analysisSection !== "operatingForecasts")
+    delete sections.operatingForecasts;
+  if (analysisSection !== "operatingFacts") delete sections.operatingFacts;
   return {
     sections,
     resolve(input) {
@@ -39,6 +47,28 @@ export function roleReportInput(
           calculations,
           (input.targetPrice as { calculationId: string }).calculationId,
         );
+      if (input.targetPriceScenarios !== undefined)
+        resolved.targetPriceScenarios = (
+          input.targetPriceScenarios as {
+            calculationId: string;
+            condition: string;
+          }[]
+        ).map(({ calculationId, condition }) => ({
+          condition,
+          targetPrice: materializeTargetPrice(calculations, calculationId),
+        }));
+      if (input.pricingForecasts !== undefined)
+        resolved.pricingForecasts = (
+          input.pricingForecasts as PricingForecastLocator[]
+        ).map((forecast) => {
+          const artifact = reportRefs?.get(forecast.taskId);
+          if (artifact === undefined)
+            throw new ResearchError(
+              "INVALID_INPUT",
+              `pricingForecasts: ${forecast.taskId} is not a fixed input report.`,
+            );
+          return { ...forecast, artifact };
+        });
       return resolved;
     },
   };

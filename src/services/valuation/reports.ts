@@ -97,11 +97,42 @@ function targetPrice(
     invalid(
       "A target price requires one nonnegative target-date calculated per-share value. A negative equity residual supports solvency analysis; calculate an applicable common-share pricing scenario for the target price.",
     );
+  const { request, result } = record;
+  const value = result.perShareValues[0]!;
+  const sensitivities = record.sensitivities.map(
+    ({ label, path, value, basis, result }) => ({
+      label,
+      path,
+      value,
+      basis,
+      perShareValue: result.perShareValues[0]!,
+    }),
+  );
+  const comparableMetric = result.steps.find(
+    ({ label }) => label === "Comparable metric",
+  );
+  let multipleModel: NonNullable<
+    AgentReport<"decision_draft">["content"]["targetPrice"]
+  >["multipleModel"];
+  if (
+    request.methodId === "comparable_multiples" &&
+    comparableMetric !== undefined
+  ) {
+    const slope = comparableMetric.value / result.shares;
+    const intercept =
+      "bridge" in request.inputs
+        ? value - slope * request.inputs.multiples[0]!
+        : 0;
+    multipleModel = { type: request.inputs.multipleType, slope, intercept };
+  }
   return {
     calculationId: record.calculationId,
-    value: record.result.perShareValues[0]!,
+    currency: record.currency,
+    value,
     method: `${record.request.methodId}; engine=${record.engineVersion}`,
     assumptions: [...record.request.assumptions],
+    ...(sensitivities.length === 0 ? {} : { sensitivities }),
+    ...(multipleModel === undefined ? {} : { multipleModel }),
   };
 }
 
@@ -113,7 +144,9 @@ export function validateCalculatedReport(
   const hasValuation =
     "valuation" in report.content && report.content.valuation != null;
   const hasTarget =
-    "targetPrice" in report.content && report.content.targetPrice !== null;
+    "targetPrice" in report.content &&
+    (report.content.targetPrice !== null ||
+      (report.content.targetPriceScenarios?.length ?? 0) > 0);
   if (requirement === undefined && !hasValuation && !hasTarget) return;
   const { scope, read } = calculations;
   validateRoleValuation(
@@ -145,15 +178,24 @@ export function validateCalculatedReport(
         "This task requires at least one saved research-date valuation calculation. Read the financial statement details, select an applicable model, justify forecast assumptions and call stock_calculate_valuation before submitting.",
       );
   }
-  if ("targetPrice" in report.content && report.content.targetPrice !== null) {
-    const target = report.content.targetPrice;
-    if (
-      target.calculationId === undefined ||
-      !isDeepStrictEqual(target, targetPrice(scope, read(target.calculationId)))
-    )
-      invalid(
-        "The target price must be the immutable referenced calculation result.",
-      );
+  if ("targetPrice" in report.content) {
+    const { targetPrice: central, targetPriceScenarios = [] } = report.content;
+    const targets = [
+      ...(central === null ? [] : [central]),
+      ...targetPriceScenarios.map(({ targetPrice }) => targetPrice),
+    ];
+    for (const target of targets) {
+      if (
+        target.calculationId === undefined ||
+        !isDeepStrictEqual(
+          target,
+          targetPrice(scope, read(target.calculationId)),
+        )
+      )
+        invalid(
+          "The target price must be the immutable referenced calculation result.",
+        );
+    }
   }
 }
 
@@ -185,7 +227,13 @@ export function validateCalculatedTarget(
         assumptions: claim.assumptions,
         unit: claim.unit,
       },
-      { ...target, unit: `${currency}/share` },
+      {
+        calculationId: target.calculationId,
+        value: target.value,
+        method: target.method,
+        assumptions: target.assumptions,
+        unit: `${currency}/share`,
+      },
     )
   )
     invalid(

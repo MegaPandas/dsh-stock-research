@@ -73,9 +73,14 @@ export function assessDecisionBasics(
 ): DecisionBasics {
   const { draft, digests } = selected;
   const proposal = draft.content.payload;
-  if (proposal.targetPrice === null)
+  if (
+    proposal.targetPrice === null &&
+    (!proposal.report ||
+      !("targetPriceLimitation" in proposal.report.content) ||
+      !proposal.report.content.targetPriceLimitation?.trim())
+  )
     invalid(
-      "A decision requires a target price; complete the manager valuation before submitting.",
+      "A decision requires a target price or a targetPriceLimitation explaining the missing pricing evidence.",
     );
   if (proposal.horizonEndDate <= scope.date)
     invalid("The decision horizon must be after the research date.");
@@ -83,27 +88,32 @@ export function assessDecisionBasics(
     proposal.basePrice === null
       ? null
       : inputs.number(proposal.basePrice, draft.ref).claim;
-  const target = inputs.number(proposal.targetPrice, draft.ref).claim;
+  const target =
+    proposal.targetPrice === null
+      ? null
+      : inputs.number(proposal.targetPrice, draft.ref).claim;
   const unit = `${scope.security.currency}/share`;
   if (base !== null && (base.value <= 0 || base.unit !== unit))
     invalid(`The base price must be positive and use ${unit}.`);
-  if (target.value < 0 || target.unit !== unit)
+  if (target !== null && (target.value < 0 || target.unit !== unit))
     invalid(`The target price must be nonnegative and use ${unit}.`);
   const profile = (claim: NumericClaim) => ({
     estimated: claim.kind === "estimated",
     ...(claim.kind === "observed" ? { source: claim.source } : {}),
   });
   try {
-    verifyPriceBasis(
-      profile(base ?? target),
-      profile(target),
-      (ref) => inputs.source(ref).envelope,
-    );
+    if (target !== null)
+      verifyPriceBasis(
+        profile(base ?? target),
+        profile(target),
+        (ref) => inputs.source(ref).envelope,
+      );
   } catch (cause) {
     if (!(cause instanceof PriceBasisError)) throw cause;
     throw new ResearchError("INVALID_ARTIFACT", cause.message, { cause });
   }
-  const computedReturn = base === null ? null : target.value / base.value - 1;
+  const computedReturn =
+    base === null || target === null ? null : target.value / base.value - 1;
   if (computedReturn !== null && !Number.isFinite(computedReturn))
     invalid("The expected return is outside the finite numeric range.");
   if (proposal.ratingPolicy === PRICE_RATING_POLICY) {
@@ -111,11 +121,16 @@ export function assessDecisionBasics(
       invalid(
         "The price rating horizon must be six calendar months after the research date.",
       );
-    if (proposal.rating !== priceRating(base?.value ?? null, target.value))
+    if (
+      proposal.rating !==
+      priceRating(base?.value ?? null, target?.value ?? null)
+    )
       invalid(
         "The price rating must match the fixed absolute-price intervals.",
       );
   }
+  if (target === null && proposal.rating !== null)
+    invalid("A decision without a target price must use a null rating.");
   const requiredRisks = new Set(
     digests.flatMap((version) =>
       (version.content.payload as DigestPayload).risks.map(
@@ -141,7 +156,7 @@ export function assessDecisionBasics(
     );
   const numericFacts = [
     ...(proposal.basePrice === null ? [] : [proposal.basePrice]),
-    proposal.targetPrice,
+    ...(proposal.targetPrice === null ? [] : [proposal.targetPrice]),
     ...proposal.thesis.flatMap((thesis) => thesis.numbers),
   ];
   for (const input of numericFacts) {

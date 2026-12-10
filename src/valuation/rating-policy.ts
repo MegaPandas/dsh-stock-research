@@ -65,3 +65,10 @@ export function priceRating(
     return "underweight";
   return "sell";
 }
+
+export function priceRatingThresholds(base: number) {
+  return Object.values(PRICE_RATIO_BOUNDARIES).map((percentage) => ({
+    changePercent: Number(percentage - PRICE_RATIO_PERCENT),
+    price: base * (Number(percentage) / Number(PRICE_RATIO_PERCENT)),
+  }));
+}

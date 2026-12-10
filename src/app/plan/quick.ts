@@ -19,7 +19,7 @@ import {
   SHARED_BRIEFS,
 } from "./inputs.js";
 
-export const QUICK_MODE_VERSION = "quick/11";
+export const QUICK_MODE_VERSION = "quick/12";
 const ANALYSTS = [
   "analysis.market",
   "analysis.fundamentals",
@@ -69,7 +69,10 @@ export function createQuickInput(
         },
         ANALYST_COLLECTION_NODES[id] === undefined
           ? []
-          : [`data.${ANALYST_COLLECTION_NODES[id]}`],
+          : [
+              `data.${ANALYST_COLLECTION_NODES[id]}`,
+              ...(id === "analysis.fundamentals" ? ["analysis.public"] : []),
+            ],
         ["analysis"],
       ),
       ...(id === "analysis.fundamentals"

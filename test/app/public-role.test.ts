@@ -21,7 +21,10 @@ import {
 import {
   analysisReport,
   analysisSubmission,
+  agentAnalysisReport,
+  reportSubmission,
 } from "../fixtures/analysis-report.js";
+import { completeCollectionTasks } from "../fixtures/collection-tasks.js";
 import {
   initialInput,
   lastToolResult,
@@ -119,6 +122,105 @@ async function setup(
 }
 
 describe("public research analyst", () => {
+  it.each([true, false])(
+    "passes only sourced operating observations to fundamentals when search and research share a date %s",
+    async (sameDate) => {
+      const fact = {
+        metric: "deliveries" as const,
+        subject: "Product 0",
+        periodEnd: "2023-12-31",
+        value: 12345,
+        unit: "units",
+        sourceUrl: "https://example.com/product/0",
+      };
+      let step = 0;
+      const h = await setup(undefined, async function* (request) {
+        if (++step === 1) {
+          const properties = request.tools!.find(
+            ({ name }) => name === "stock_write_report",
+          )!.parameters.properties;
+          expect(properties).toHaveProperty("operatingFacts");
+          expect(properties).not.toHaveProperty("operatingForecasts");
+          yield* toolCall("stock_search_public", {
+            query: "Example deliveries",
+          });
+          return;
+        }
+        const report = agentAnalysisReport();
+        report.content.currentState = [
+          "This sample security quote is 987 per share.",
+        ];
+        if (!sameDate) {
+          expect(lastToolText(request)).toContain(
+            "Historical research requires an existing public search snapshot",
+          );
+          report.content.operatingFacts = [];
+        } else if (step === 2) {
+          report.content.operatingFacts = [
+            { ...fact, sourceUrl: "https://example.com/unobserved" },
+          ];
+        } else {
+          expect(lastToolText(request)).toContain(
+            "must cite a saved search URL",
+          );
+          report.content.operatingFacts = [fact];
+        }
+        yield* reportSubmission(report, `facts-${step}`);
+      });
+      if (!sameDate) h.input.definition.scope.date = "2024-01-03";
+      const { runId } = h.runtime.runs.open(
+        "owner",
+        h.input,
+        `open-facts-${sameDate}`,
+      );
+      completeCollectionTasks(h.runtime.runs, runId, "owner");
+      const parent = await h.runtime.createAgent(
+        h.agentOptions("operating-facts-owner"),
+        { kind: "coordinator", runIds: [runId] },
+        [],
+      );
+      try {
+        const result = await h.runtime.dispatch.dispatch(
+          parent.agent,
+          runId,
+          "analysis.public",
+          "submit-public-facts",
+          new AbortController().signal,
+        );
+        expect(result).toMatchObject({ status: "succeeded", failure: null });
+        expect(step).toBe(sameDate ? 3 : 2);
+        expect(h.nativeSearch).toHaveBeenCalledTimes(sameDate ? 1 : 0);
+        expect(
+          h.runtime.runs.readArtifact(result.refs[0]!).content.body,
+        ).toContain("987");
+        const fundamentals = prepareResearchRole(
+          h.runtime,
+          h.runtime.runs.dispatchForCall(
+            { runId, identity: "owner" },
+            "analysis.fundamentals",
+            "inspect-operating-facts",
+          ),
+        );
+        const input = fundamentals.prompt[0]!;
+        if (input.type !== "text") throw new Error("Expected research input");
+        const { context } = JSON.parse(input.text);
+        expect(context.publicOperatingFacts).toEqual(sameDate ? [fact] : []);
+        expect(input.text).not.toContain("987");
+        expect(context.reportCatalog).toEqual([]);
+        expect(
+          fundamentals.tools.some(({ name }) => name === "stock_read_report"),
+        ).toBe(false);
+        const properties = fundamentals.tools.find(
+          ({ name }) => name === "stock_write_report",
+        )!.parameters.properties;
+        expect(properties).toHaveProperty("operatingForecasts");
+        expect(properties).not.toHaveProperty("operatingFacts");
+      } finally {
+        await parent.dispose();
+      }
+    },
+  );
+
   it("uses native owner approvals when a scheduled public analyst runs in the background", async () => {
     const h = await setup(0);
     if (h.ctx.get("approval") === undefined)

@@ -5,6 +5,7 @@ import type {
   DebateNotePayload,
   DebateAgentPayload,
   ResearchArtifactInput,
+  ResearchArtifactVersion,
 } from "../contracts/artifact-payloads.js";
 import type { ArtifactInput } from "../contracts/artifacts.js";
 import { list, object, text } from "./shape.js";
@@ -17,6 +18,34 @@ export type DebateNoteArtifact = Omit<ArtifactInput, "kind" | "payload"> & {
   kind: "debate";
   payload: DebateNotePayload | DebateAgentPayload;
 };
+
+export function fixedOperatingForecasts(
+  versions: readonly ResearchArtifactVersion[],
+) {
+  const version = versions.find(
+    ({ taskId }) => taskId === "analysis.fundamentals",
+  );
+  if (
+    version?.content.kind !== "analysis" ||
+    !("report" in version.content.payload)
+  )
+    return [];
+  return (version.content.payload.report.content.operatingForecasts ?? []).map(
+    ({ metric, unit, baseline, forecast }) => ({
+      metric,
+      unit,
+      low: forecast.low,
+      high: forecast.high,
+      locator: {
+        taskId: version.taskId,
+        table: baseline.table,
+        field: baseline.field,
+        periodEnd: forecast.periodEnd,
+      },
+      artifact: version.ref,
+    }),
+  );
+}
 
 export function isStageReport(
   content: ResearchArtifactInput,

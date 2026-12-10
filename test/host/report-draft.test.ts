@@ -51,6 +51,8 @@ describe("section report drafts", () => {
     "risks",
     "handoff",
     "valuation",
+    "operatingFacts",
+    "operatingForecasts",
   ];
   const handoff: StageHandoff = {
     keyPoints: ["回款改善。"],

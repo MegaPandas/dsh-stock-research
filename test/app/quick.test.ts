@@ -394,6 +394,63 @@ describe("stock-quick real command boundary", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  it("reports the sensitivity price, price and rating changes, and break-even PE from the saved calculation", async () => {
+    const model = workflowModel({ pricingMode: "sensitivity" });
+    const h = await host(model.respond);
+    const result = await h.executeAndWait();
+    expect(result?.result.kind, result?.result.text).toBe("success");
+    const view = h.runtime.runs.view({ runId: model.state.runId! });
+    const report = view.tasks
+      .find(({ taskId }) => taskId === "finalize")!
+      .outputRefs.map((ref) => h.runtime.runs.readArtifact(ref).content)
+      .find(({ kind }) => kind === "report")!;
+    expect(report.body).toContain("价格方向随情景变化，评级随情景变化");
+    expect(report.body).toContain("PE 达到 24 倍");
+    expect(report.body).toContain("144 CNY/股（下跌，卖出）");
+  });
+
+  it.each(["conditional", "unavailable"] as const)(
+    "publishes an unrated %s decision with a specific pricing limitation",
+    async (pricingMode) => {
+      const model = workflowModel({ pricingMode });
+      const h = await host(model.respond);
+      const result = await h.executeAndWait();
+      expect(result?.result.kind, result?.result.text).toBe("success");
+      const view = h.runtime.runs.view({ runId: model.state.runId! });
+      const contents = view.tasks
+        .find(({ taskId }) => taskId === "finalize")!
+        .outputRefs.map((ref) => h.runtime.runs.readArtifact(ref).content);
+      const decision = contents.find(({ kind }) => kind === "decision")!;
+      expect(decision.payload).toMatchObject({
+        rating: null,
+        targetPrice: null,
+        computedReturn: null,
+      });
+      const report = contents.find(({ kind }) => kind === "report")!;
+      expect(report.body).toContain("新渠道尚未披露分部利润");
+      expect(report.body).not.toContain("目标价格：");
+      if (pricingMode === "conditional") {
+        expect(report.body).toContain(
+          "毛利率达到25% · 230.4 CNY/股（上涨，买入）",
+        );
+        expect(decision.payload).toMatchObject({
+          report: {
+            content: {
+              targetPriceScenarios: [
+                {
+                  targetPrice: {
+                    calculationId: expect.any(String),
+                    value: 230.4,
+                  },
+                },
+              ],
+            },
+          },
+        });
+      }
+    },
+  );
+
   it.each(["omitted", "null"] as const)(
     "requires the manager to repair a %s target in the same session before completing",
     async (kind) => {
@@ -428,7 +485,7 @@ describe("stock-quick real command boundary", () => {
             .filter((block) => block.type === "text")
             .map((block) => block.text)
             .join("\n"),
-        ).toContain("reportDraft.targetPrice");
+        ).toContain("targetPriceLimitation");
       const finalized = view.tasks
         .find(({ taskId }) => taskId === "finalize")!
         .outputRefs.map((ref) => h.runtime.runs.readArtifact(ref).content);
@@ -443,6 +500,12 @@ describe("stock-quick real command boundary", () => {
         ({ taskId }) => taskId === "manager.decision",
       )!.outputRefs[0]!;
       expect(decision.payload.draftRef).toEqual(managerRef);
+      const fundamentalsRef = view.tasks.find(
+        ({ taskId }) => taskId === "analysis.fundamentals",
+      )!.outputRefs[0]!;
+      expect(decision.payload.thesis).toEqual([
+        expect.objectContaining({ evidence: [fundamentalsRef] }),
+      ]);
       const manager = h.runtime.runs.readArtifact(managerRef).content;
       expect(manager.kind).toBe("decision_draft");
       const report = manager.payload.report;

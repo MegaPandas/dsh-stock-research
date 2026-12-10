@@ -73,6 +73,9 @@ export interface RunReferenceContext {
 }
 
 export interface RunReader {
+  priorResearchCandidates(
+    scope: ResearchScope,
+  ): Pick<ResearchRun, "runId" | "scope" | "status" | "completedAt">[];
   view(operation: Pick<RunOperation, "runId">): RunView;
   /** Read status, including completed research from supported historical versions. */
   readRunView(runId: string): RunView;

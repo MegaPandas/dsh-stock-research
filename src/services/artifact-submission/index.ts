@@ -17,7 +17,10 @@ import type {
 } from "../../contracts/runs.js";
 import type { RegisteredEvidenceRecord } from "../../contracts/task-data.js";
 import { parseArtifactInput } from "../../artifacts/schema.js";
-import { isStageReport } from "../../artifacts/analysis-report.js";
+import {
+  fixedOperatingForecasts,
+  isStageReport,
+} from "../../artifacts/analysis-report.js";
 import {
   artifactReferences,
   prepareArtifactCommit,
@@ -38,6 +41,7 @@ import {
   selectDecisionInputs,
 } from "../decision-basics.js";
 import { checkDecisionRequirements } from "./requirements.js";
+import { validateOperatingForecasts } from "./operating-forecasts.js";
 import { createValuationReader } from "../valuation/records.js";
 import {
   validateCalculatedReport,
@@ -100,9 +104,8 @@ export class ArtifactService {
       invalid("A submission requires the complete artifact array.");
     const captured = structuredClone(contents.map(parseArtifactInput));
     const definition = this.runs.readDefinition(operation.runId);
-    const valuation = definition.tasks.find(
-      ({ id }) => id === operation.taskId,
-    )!.valuation;
+    const task = definition.tasks.find(({ id }) => id === operation.taskId)!;
+    const valuation = task.valuation;
     const context = this.runs.referenceContext(operation.runId);
     const calculations = createValuationReader(
       this.runs,
@@ -110,6 +113,30 @@ export class ArtifactService {
       context,
     );
     for (const content of captured) {
+      if (content.kind === "analysis") {
+        const report =
+          "report" in content.payload
+            ? content.payload.report.content
+            : undefined;
+        const forecasts = report?.operatingForecasts;
+        if (
+          task.id === "analysis.fundamentals" &&
+          task.instructionVersion >= 3 &&
+          forecasts === undefined
+        )
+          throw new ResearchError(
+            "INVALID_INPUT",
+            "Include operatingForecasts in the fundamentals report.",
+          );
+        if (forecasts !== undefined)
+          validateOperatingForecasts(
+            this.runs,
+            context,
+            operation,
+            forecasts,
+            report!.handoff.limitations,
+          );
+      }
       if (
         ((valuation === "research" && content.kind === "analysis") ||
           (valuation === "decision" && content.kind === "decision_draft")) &&
@@ -142,6 +169,39 @@ export class ArtifactService {
           content.claims,
           definition.scope.security.currency,
         );
+        if (valuation === "decision") {
+          const report = content.payload.report.content;
+          const fixed = new ArtifactInputs(this.runs).closure(
+            context.attempt(operation.taskId, operation.attempt).inputRefs,
+          );
+          const available = fixedOperatingForecasts(fixed);
+          const references = report.pricingForecasts ?? [];
+          if (
+            available.length > 0 &&
+            (report.targetPrice !== null ||
+              (report.targetPriceScenarios?.length ?? 0) > 0) &&
+            references.length === 0
+          )
+            throw new ResearchError(
+              "INVALID_INPUT",
+              "pricingForecasts: cite at least one fixed operating forecast when pricing.",
+            );
+          for (const reference of references)
+            if (
+              !available.some(
+                ({ locator, artifact }) =>
+                  artifactKey(artifact) === artifactKey(reference.artifact) &&
+                  locator.taskId === reference.taskId &&
+                  locator.table === reference.table &&
+                  locator.field === reference.field &&
+                  locator.periodEnd === reference.periodEnd,
+              )
+            )
+              throw new ResearchError(
+                "INVALID_INPUT",
+                "pricingForecasts: each citation must match a forecast in the fixed fundamentals report.",
+              );
+        }
       }
     }
     const artifacts = this.checkReferences(

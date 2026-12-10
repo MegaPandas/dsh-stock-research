@@ -23,8 +23,8 @@
     },
     {
       "id": "analysis.fundamentals",
-      "dependsOn": ["data.fundamentals"],
-      "inputTasks": ["data.fundamentals"]
+      "dependsOn": ["data.fundamentals", "analysis.public"],
+      "inputTasks": ["data.fundamentals", "analysis.public"]
     },
     {
       "id": "analysis.macro",
