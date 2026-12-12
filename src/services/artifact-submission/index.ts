@@ -218,6 +218,16 @@ export class ArtifactService {
         );
         if (valuation === "decision") {
           const report = content.payload.report.content;
+          const questions = definition.brief?.questions ?? [];
+          const answers = report.questionAnswers ?? [];
+          if (
+            questions.length !== answers.length ||
+            answers.some(({ question }, index) => question !== questions[index])
+          )
+            throw new ResearchError(
+              "INVALID_INPUT",
+              "questionAnswers must cover the recorded research questions exactly once in order.",
+            );
           const fixed = new ArtifactInputs(this.runs).closure(
             context.attempt(operation.taskId, operation.attempt).inputRefs,
           );

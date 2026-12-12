@@ -31,7 +31,12 @@ export type TaskService = Extract<
   { kind: "service" }
 >["service"];
 
+export interface ResearchBrief {
+  questions: string[];
+}
+
 export interface RunDefinition {
+  brief?: ResearchBrief;
   scope: ResearchScope;
   mode: "quick" | "deep";
   tasks: TaskDefinition[];

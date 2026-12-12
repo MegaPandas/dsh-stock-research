@@ -479,6 +479,14 @@ export const agentReportSchemas = {
       },
       {
         valuation: nullable(valuationRecordSchema),
+        questionAnswers: array(
+          object({
+            question: text(
+              "Copy the corresponding context.brief.questions item in its original order.",
+            ),
+            answer: text("Answer or explain which evidence is missing."),
+          }),
+        ),
         thesisSources: array(
           texts(
             "Task IDs of the fixed reports supporting the corresponding thesis, in thesis order.",

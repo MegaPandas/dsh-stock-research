@@ -185,7 +185,12 @@ export class ResearchApplication implements ResearchActions {
     const owner = this.#main(caller.agent);
     const { scope, mode, requestId } = input;
     const { security, date } = scope;
-    const request = serializeJson({ security: security.id, date, mode });
+    const request = serializeJson({
+      security: security.id,
+      date,
+      mode,
+      ...(input.brief && { brief: input.brief }),
+    });
     const starts = this.#starts.get(owner);
     const existing = starts?.get(requestId);
     if (existing !== undefined) {
@@ -228,6 +233,7 @@ export class ResearchApplication implements ResearchActions {
             policy,
             sources,
             publicSearchLimit,
+            ...(input.brief && { brief: input.brief }),
             requestId,
             modelInput: {
               name: RESEARCH_MODELS_INPUT,

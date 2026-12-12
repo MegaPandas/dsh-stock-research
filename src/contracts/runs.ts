@@ -4,6 +4,7 @@ import type { ArtifactRef, ISOTime, ResearchScope, SourceRef } from "./data.js";
 import type { ContentReader, ContentRef, StoredRun } from "./storage.js";
 import type { MemoryInputRegistration, RunEvidence } from "./task-data.js";
 import type {
+  ResearchBrief,
   RunDefinition,
   StageDefinition,
   TaskDefinition,
@@ -106,6 +107,7 @@ export interface ClaimResult {
   instructionRef?: ContentRef;
 }
 export interface RoleDispatchContext {
+  brief?: ResearchBrief;
   claim: ClaimResult;
   scope: ResearchScope;
   definition: TaskDefinition & {
@@ -290,6 +292,7 @@ export interface RunState {
 }
 export type ResearchRun = StoredRun<RunState>;
 export interface RunView {
+  brief?: ResearchBrief;
   runId: string;
   lineage: RunLineage | null;
   scope: ResearchScope;

@@ -122,7 +122,8 @@ describe("stock-replay command", () => {
   ] as const)(
     "replays all $mode tasks offline without changing the source run",
     async ({ mode, nodes }) => {
-      const originalModel = workflowModel();
+      const questions = ["销量如何变化？", "折扣有何影响？"];
+      const originalModel = workflowModel({ questions });
       const replayModel = workflowModel();
       let current = originalModel;
       let replaying = false;
@@ -153,6 +154,7 @@ describe("stock-replay command", () => {
       const sourceRunId = originalModel.state.runId!;
       const source = h.runtime.runs.view({ runId: sourceRunId });
       const originalManifest = manifest(h, sourceRunId);
+      expect(source.brief).toEqual({ questions });
       const originalInputs = savedInputs(h, sourceRunId);
       const originalArtifacts = structuredClone(
         source.tasks.flatMap((task) =>
@@ -192,6 +194,7 @@ describe("stock-replay command", () => {
         },
       });
       expect(replay.tasks).toHaveLength(nodes);
+      expect(replay.brief).toEqual({ questions });
       expect(
         replay.tasks.every(
           (task) => task.status === "succeeded" && task.attempt === 1,
@@ -271,6 +274,12 @@ describe("stock-replay command", () => {
         .find((task) => task.taskId === "finalize")!
         .outputRefs.map((ref) => h.runtime.runs.readArtifact(ref).content)
         .find((content) => content.kind === "report")!.payload as ReportPayload;
+      expect(report.decision.report?.content).toMatchObject({
+        questionAnswers: questions.map((question) => ({
+          question,
+          answer: "需核实渠道数据。",
+        })),
+      });
       expect(report.decision.validation.dataQuality).toContainEqual(
         expect.objectContaining({
           kind: "source",

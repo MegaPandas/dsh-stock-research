@@ -251,6 +251,7 @@ export function prepareUnifiedRole(
               objective: instruction,
             },
             context: {
+              ...(context.brief && { brief: context.brief }),
               ...(reportKind === "decision_draft"
                 ? {
                     availablePricingForecasts: fixedOperatingForecasts(

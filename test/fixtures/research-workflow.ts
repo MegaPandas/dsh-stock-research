@@ -22,6 +22,7 @@ import {
 import { calculationRequest, valuationRecord } from "./valuation.js";
 
 interface AgentContext {
+  brief?: { questions: string[] };
   materials: unknown[];
   dataCatalog: { id: string }[];
   reportCatalog: { id: string; role: string; kind: string; title: string }[];
@@ -93,6 +94,7 @@ export function workflowModel(
     missingManagerTarget?: { kind: "omitted" | "null"; repair: boolean };
     pricingMode?: "sensitivity" | "conditional" | "unavailable";
     rejectStage?: string;
+    questions?: string[];
   } = {},
 ) {
   const calls = new Map<string, number>();
@@ -154,6 +156,7 @@ export function workflowModel(
             security: input.security,
             ...(input.date === undefined ? {} : { date: input.date }),
             mode: input.mode,
+            ...(options.questions && { questions: options.questions }),
             requestId: `open-${call}`,
           });
           return;
@@ -473,6 +476,12 @@ export function workflowModel(
         summary: "产品组合改善支持买入判断。",
         content: {
           thesis: ["产品组合改善带动盈利。"],
+          ...(role.context.brief && {
+            questionAnswers: role.context.brief.questions.map((question) => ({
+              question,
+              answer: "需核实渠道数据。",
+            })),
+          }),
           thesisSources: [["analysis.fundamentals"]],
           valuation: valuationRecord(
             role.scope.date,

@@ -10,6 +10,7 @@ export function researchRunView(view: RunView) {
     runId: view.runId,
     scope: view.scope,
     mode: view.mode,
+    ...(view.brief && { brief: view.brief }),
     status: view.status,
     tasks: view.tasks.map(({ taskId, status, attempt, failure }) => ({
       taskId,

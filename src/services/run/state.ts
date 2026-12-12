@@ -222,7 +222,7 @@ export type RunViewSource = Pick<
   RunView,
   "runId" | "lineage" | "status" | "blockReasons" | "stageReviews"
 > & {
-  definition: Pick<RunDefinition, "scope" | "mode" | "stages">;
+  definition: Pick<RunDefinition, "scope" | "mode" | "stages" | "brief">;
   tasks: (Pick<TaskState, "taskId" | "status" | "outputRefs"> & {
     attempts: Pick<TaskAttempt, "failure">[];
   })[];

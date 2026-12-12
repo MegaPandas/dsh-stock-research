@@ -41,7 +41,24 @@ export function applicationTool(
 }
 
 function startRequest(value: unknown): StartResearchRequest {
-  const item = object(value, ["security", "date", "mode", "requestId"]);
+  const item = object(value, [
+    "security",
+    "date",
+    "mode",
+    "requestId",
+    "questions",
+  ]);
+  const { questions = [] } = item;
+  if (!Array.isArray(questions))
+    throw new ResearchError("INVALID_INPUT", "questions must be an array.");
+  const requested = questions.map((question) =>
+    text(question, "questions").trim(),
+  );
+  if (new Set(requested).size !== requested.length)
+    throw new ResearchError(
+      "INVALID_INPUT",
+      "Research questions must be distinct.",
+    );
   const security = securityFor(text(item.security, "security"));
   const now = new Date();
   const date =
@@ -57,6 +74,7 @@ function startRequest(value: unknown): StartResearchRequest {
     throw new ResearchError("INVALID_INPUT", "mode must be quick or deep.");
   return {
     scope: scopeAtDate(security, date, now),
+    ...(requested.length ? { brief: { questions: requested } } : {}),
     mode: item.mode,
     requestId: text(item.requestId, "requestId"),
   };
@@ -127,6 +145,12 @@ export function createResearchTools(
         security: stringSchema,
         date: stringSchema,
         mode: { type: "string", enum: ["quick", "deep"] },
+        questions: {
+          type: "array",
+          items: stringSchema,
+          description:
+            "User-supplied research questions in order. Omit for general research.",
+        },
         requestId: stringSchema,
       },
       ["security", "mode", "requestId"],

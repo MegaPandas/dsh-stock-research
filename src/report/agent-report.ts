@@ -176,6 +176,12 @@ const renderers: {
     return [
       ...list("投资逻辑", content.thesis),
       ...list(
+        "研究问题",
+        (content.questionAnswers ?? []).map(
+          ({ question, answer }) => `**${inline(question)}** ${answer}`,
+        ),
+      ),
+      ...list(
         "定价引用的经营预测",
         (content.pricingForecasts ?? []).map(citation),
       ),

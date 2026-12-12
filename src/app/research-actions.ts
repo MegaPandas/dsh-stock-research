@@ -36,6 +36,7 @@ export interface ResearchNotice {
 }
 
 export interface StartResearchRequest {
+  brief?: NonNullable<RunDefinition["brief"]>;
   scope: ResearchScope;
   mode: RunDefinition["mode"];
   requestId: string;

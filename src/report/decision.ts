@@ -212,6 +212,14 @@ export function renderDecisionReport(
   const thesis = result.thesis.map((thesis) => thesis.text);
   const summary = result.report?.summary;
   list("核心判断", summary === undefined ? thesis.slice(0, 1) : [summary]);
+  const content = result.report?.content;
+  if (content && "questionAnswers" in content)
+    list(
+      "研究问题",
+      (content.questionAnswers ?? []).map(
+        ({ question, answer }) => `**${inline(question)}** ${answer}`,
+      ),
+    );
   const pricing = pricingScenarios(result, prices.base);
   if (pricing.length > 0) lines.push("", "## 定价情景", "", ...pricing);
   list("关键风险", result.risks);

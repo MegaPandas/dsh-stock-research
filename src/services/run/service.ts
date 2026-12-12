@@ -207,6 +207,7 @@ function runView<Status extends RunView["status"]>(
     lineage: run.lineage,
     scope: run.definition.scope,
     mode: run.definition.mode,
+    ...(run.definition.brief && { brief: run.definition.brief }),
     status: run.status,
     readyTasks,
     tasks: run.tasks.map((task) => ({
@@ -799,6 +800,7 @@ export class RunService implements RunAccess {
     return {
       claim,
       scope: run.scope,
+      ...(run.definition.brief && { brief: run.definition.brief }),
       definition: {
         ...definition,
         executor: definition.executor,

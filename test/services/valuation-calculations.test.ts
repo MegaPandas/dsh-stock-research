@@ -1972,6 +1972,19 @@ it.each(["different-value", "missing-calculation"] as const)(
     if (artifact.kind !== "decision_draft")
       throw new Error("Expected decision draft");
     const withInvalidReference = structuredClone(artifact);
+    const unexpectedAnswer = structuredClone(artifact);
+    (
+      unexpectedAnswer.payload.report as AgentReport<"decision_draft">
+    ).content.questionAnswers = [
+      { question: "Unrequested question", answer: "Answer" },
+    ];
+    expect(() =>
+      service.validateArtifact(
+        operation,
+        [unexpectedAnswer],
+        "unknown-question",
+      ),
+    ).toThrow(/questionAnswers/);
     (
       withInvalidReference.payload.report as AgentReport<"decision_draft">
     ).content.pricingForecasts![0]!.periodEnd = "2030-09-30";

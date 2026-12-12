@@ -21,6 +21,7 @@ import type { RunReader } from "../../contracts/run-access.js";
 import { capturePriorResearch } from "../prior-research.js";
 
 export interface OpenResearchRequest {
+  brief?: NonNullable<RunDefinition["brief"]>;
   scope: ResearchScope;
   mode: RunDefinition["mode"];
   policy: QueryPolicy;
@@ -85,6 +86,7 @@ export async function openResearch(
     input.versions.adapters[key] = version.adapterVersion;
     input.versions.normalization[key] = version.normalizationVersion;
   }
+  if (request.brief) input.definition.brief = request.brief;
   input.inputs.push(request.modelInput);
   const prior = capturePriorResearch(
     ports.runs,
