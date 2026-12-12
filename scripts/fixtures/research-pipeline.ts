@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { performance } from "node:perf_hooks";
+import { isDeepStrictEqual } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import type { GenerateOptions, StreamChunk } from "@deepseek-ai/dsh-llm";
@@ -55,6 +56,7 @@ const BUSINESS_TASKS = [
   "debate.1.bull",
   "debate.1.bear",
   "digest.debate.1",
+  "manager.pricing",
   "manager.decision",
   "finalize",
 ];
@@ -176,13 +178,26 @@ function businessDecision(
         purpose: "valuation",
       },
       {
-        taskId: "manager.decision",
+        taskId: "manager.pricing",
         methodId: "comparable_multiples",
         purpose: "target_price",
       },
     ],
   );
-  let report = JSON.stringify(value.report);
+  const checked = value.validation.checkedRefs.map((ref) =>
+    runs.readArtifact(ref),
+  );
+  // Compare the checked forecast producer across runs with different storage IDs.
+  let report = JSON.stringify(value.report, (key, field: unknown) => {
+    if (key !== "artifact") return field;
+    const producer = checked.find(({ ref }) => isDeepStrictEqual(ref, field));
+    assert.ok(producer, "Forecast must reference a checked report");
+    return {
+      taskId: producer.taskId,
+      attempt: producer.attempt,
+      revision: producer.ref.revision,
+    };
+  });
   for (const { calculationId, taskId, methodId, purpose } of calculations)
     report = report.replaceAll(
       calculationId,
@@ -190,8 +205,7 @@ function businessDecision(
     );
   const validation = {
     warnings: value.validation.warnings,
-    checkedReports: value.validation.checkedRefs
-      .map((ref) => runs.readArtifact(ref))
+    checkedReports: checked
       .filter(({ content }) => content.kind !== "collection")
       .map(({ taskId, attempt, content }) => ({
         taskId,

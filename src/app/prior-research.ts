@@ -1,5 +1,6 @@
 import type { ResearchArtifactVersion } from "../contracts/artifact-payloads.js";
 import type { ResearchScope } from "../contracts/data.js";
+import type { MemoryAccess } from "../contracts/memory-service.js";
 import type { RunReader } from "../contracts/run-access.js";
 import type { RunInput } from "../contracts/runs.js";
 
@@ -14,6 +15,7 @@ export interface PriorResearchCandidate {
 
 export function capturePriorResearch(
   runs: Pick<RunReader, "readRunWithReports" | "readArtifact">,
+  memory: Pick<MemoryAccess, "recall">,
   scope: ResearchScope,
   candidates: readonly PriorResearchCandidate[],
 ): RunInput | null {
@@ -62,11 +64,25 @@ export function capturePriorResearch(
   };
   const baseline = analysis?.valuation?.methods[0];
   const decisionReport = decision.payload.report?.content;
+  const [review] = memory.recall(scope, {
+    runId: prior.runId,
+    text: null,
+    limit: 1,
+  });
   return {
     name: PRIOR_RESEARCH_INPUT,
     content: {
       runId: prior.runId,
       researchDate: prior.scope.date,
+      review:
+        review === undefined
+          ? null
+          : {
+              ref: { ...review.ref },
+              recordedAt: review.content.recordedAt,
+              outcome: review.content.outcome,
+              note: review.content.note,
+            },
       cutoff: prior.scope.cutoff,
       completedAt: prior.completedAt,
       forecasts: analysis?.operatingForecasts ?? [],

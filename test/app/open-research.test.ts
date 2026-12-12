@@ -116,6 +116,7 @@ function setup(finishedAt = "2024-01-03T08:05:00.000Z") {
   };
   const ports = {
     runs,
+    memory: { recall: () => [] },
     collection,
     now: vi.fn(() => new Date(finishedAt)),
     openRun(input: Parameters<typeof runs.open>[1], requestId: string) {

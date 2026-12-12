@@ -89,6 +89,7 @@ export interface ResearchApplicationPorts extends Omit<
   operations: Pick<ResearchOperations, "followupTask" | "cancelTask">;
   executeScheduled: ScheduledResearchExecutor;
   notify(owner: Agent, notice: ResearchNotice): void;
+  memory: OpenResearchPorts["memory"];
   collection: OpenResearchPorts["collection"];
   settings():
     | {
@@ -218,6 +219,7 @@ export class ResearchApplication implements ResearchActions {
         const view = await openResearch(
           {
             collection: this.ports.collection,
+            memory: this.ports.memory,
             runs: this.ports.runs,
             now: () => new Date(),
             openRun: (input, id) => {

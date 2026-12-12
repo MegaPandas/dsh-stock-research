@@ -23,7 +23,11 @@ import {
   quickHost,
   toolCall,
 } from "../fixtures/quick-host.js";
-import { workflowModel } from "../fixtures/research-workflow.js";
+import {
+  workflowModel,
+  isMainResearchRequest,
+  type RoleInput,
+} from "../fixtures/research-workflow.js";
 import { gate, textResponse } from "../fixtures/runtime-host.js";
 import {
   COMPLETED_V4_RUN_ID,
@@ -277,6 +281,62 @@ describe("stock-review through real commands, storage and AgentLoop", () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(snapshot()).toEqual(before);
   });
+
+  it("fixes the prior review after independent forecasting and reuses it on replay", async () => {
+    const h = await host(async function* () {
+      yield* toolCall("stock_submit", report);
+    });
+    expect((await h.executeReview())?.result.kind).toBe("success");
+    const { ref, content } = h.memories()[0]!;
+    async function run(line: string) {
+      const offset = h.adapter.requests.length;
+      const result = await h.executeAndWait(line);
+      expect(result?.result.kind, result?.result.text).toBe("success");
+      const roles = h.adapter.requests
+        .slice(offset)
+        .filter((request) => !isMainResearchRequest(request))
+        .map((request) => initialInput<RoleInput>(request));
+      const contextFor = (taskId: string) =>
+        roles.find(({ task }) => task.id === taskId)!.context;
+      expect(contextFor("analysis.fundamentals")).not.toHaveProperty(
+        "priorResearch",
+      );
+      for (const taskId of ["manager.pricing", "manager.decision"]) {
+        expect(contextFor(taskId)).toMatchObject({
+          priorResearch: {
+            runId: h.runId,
+            review: {
+              ref,
+              recordedAt: content.recordedAt,
+              outcome: report.summary,
+              note: content.note,
+            },
+          },
+        });
+      }
+    }
+    await run("/stock-quick SZ.002594 2024-01-04");
+    const source = h.workflow.state.runId!;
+    expect(source).not.toBe(h.runId);
+    await h.runtime.memory.remember(
+      { runId: h.runId, identity: "reviewer", scope: h.scope },
+      {
+        previous: ref,
+        outcome: "修订",
+        note: "修订后不应进入原快照",
+        evidence: [],
+        returns: {
+          kind: "unavailable",
+          gaps: [
+            { code: "missing", field: "returns", detail: "没有收益数据。" },
+          ],
+        },
+      },
+      "revise",
+    );
+    expect(h.memories()[0]!.content.outcome).toBe("修订");
+    await run(`/stock-replay ${source}`);
+  }, 15_000);
 
   it("repairs an invalid submission in the same Agent and saves one independent memory", async () => {
     let calls = 0;

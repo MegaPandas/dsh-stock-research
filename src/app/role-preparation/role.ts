@@ -4,7 +4,6 @@ import type {
   RoleDispatchContext,
   TaskInstructionSnapshot,
 } from "../../contracts/runs.js";
-import type { EvidenceData } from "../../contracts/query.js";
 import { ResearchError } from "../../contracts/errors.js";
 import { agentInput } from "../../host/agent-protocol/input.js";
 import type { RoleProvision } from "../../host/dispatch/index.js";
@@ -118,20 +117,21 @@ export function prepareUnifiedRole(
       ),
     ),
   );
-  const tables: RegisteredTable[] = collected.flatMap(({ id, sourceRef }) => {
-    const { envelope, snapshotAt } =
-      services.runs.readEvidence<EvidenceData>(sourceRef);
-    return "table" in envelope.data
-      ? [
-          {
-            id,
-            sourceRef,
-            envelope: { ...envelope, data: envelope.data },
-            ...(snapshotAt === undefined ? {} : { snapshotAt }),
-          },
-        ]
-      : [];
-  });
+  const tables: RegisteredTable[] = collected.flatMap(
+    ({ summary: { id }, sourceRef, saved }) => {
+      const { envelope, snapshotAt } = saved;
+      return "table" in envelope.data
+        ? [
+            {
+              id,
+              sourceRef,
+              envelope: { ...envelope, data: envelope.data },
+              ...(snapshotAt === undefined ? {} : { snapshotAt }),
+            },
+          ]
+        : [];
+    },
+  );
   const priceReport = reports.find(({ content }) =>
     content.claims.some(({ id }) => id === "market.close"),
   );
@@ -159,6 +159,25 @@ export function prepareUnifiedRole(
         fundamentals ? visibleTables : (collection?.packets ?? []),
       );
   const details: Record<string, unknown> = { ...valuation?.details };
+  // Direct digests are already present in materials. Keep earlier issues tied to their stage.
+  const earlierIssues = reports.flatMap((version) => {
+    const { taskId, content } = version;
+    if (content.kind !== "digest" || roots.includes(version)) return [];
+    const handoff = content.payload.report?.content;
+    if (
+      !handoff ||
+      !(handoff.disagreements.length || handoff.openQuestions.length)
+    )
+      return [];
+    return [
+      {
+        taskId,
+        disagreements: handoff.disagreements,
+        openQuestions: handoff.openQuestions,
+      },
+    ];
+  });
+  if (earlierIssues.length) details.earlierIssues = earlierIssues;
   if (fundamentals) {
     const publicInput = roots.find(
       ({ taskId }) => taskId === PUBLIC_RESEARCH_TASK,
@@ -206,7 +225,7 @@ export function prepareUnifiedRole(
   } else if (definition.executor.role === "analyst") {
     if (visibleTables.length > 0)
       tools.push(...collectionDataTools(visibleTables));
-    const assigned = new Set(collected.map(({ id }) => id));
+    const assigned = new Set(collected.map(({ summary }) => summary.id));
     details.coverage = {
       availableOutsideTask:
         collection?.packets
@@ -306,13 +325,7 @@ export function prepareUnifiedRole(
                         ? {}
                         : { capturedAt: snapshotAt }),
                     }))
-                  : collected.map((source) =>
-                      Object.fromEntries(
-                        Object.entries(source).filter(
-                          ([key]) => key !== "sourceRef",
-                        ),
-                      ),
-                    ),
+                  : collected.map(({ summary }) => summary),
               reportCatalog: reader.catalog,
               requiredRisks: inheritRisks(reports).map(({ issueId }) => ({
                 issueId,

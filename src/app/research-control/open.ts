@@ -4,6 +4,7 @@ import type {
   CollectionNode,
 } from "../../contracts/collection.js";
 import type { ResearchScope } from "../../contracts/data.js";
+import type { MemoryAccess } from "../../contracts/memory-service.js";
 import type { QueryPolicy } from "../../contracts/query.js";
 import type { OpenRunInput, RunInput, RunView } from "../../contracts/runs.js";
 import type { SourceDescription } from "../../contracts/sources.js";
@@ -31,6 +32,7 @@ export interface OpenResearchRequest {
   requestId: string;
 }
 export interface OpenResearchPorts {
+  memory: Pick<MemoryAccess, "recall">;
   runs: Pick<
     RunReader,
     "priorResearchCandidates" | "readRunWithReports" | "readArtifact"
@@ -90,6 +92,7 @@ export async function openResearch(
   input.inputs.push(request.modelInput);
   const prior = capturePriorResearch(
     ports.runs,
+    ports.memory,
     scope,
     ports.runs.priorResearchCandidates(scope),
   );

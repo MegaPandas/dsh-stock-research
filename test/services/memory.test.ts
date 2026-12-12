@@ -340,6 +340,31 @@ describe("MemoryService durable review history", () => {
       "Chinese security",
     ]);
   });
+  it("isolates run-scoped recall from unreadable notes on other runs", async () => {
+    const c = setup();
+    const first = await c.memory.remember(
+      c.operation,
+      input("Visible"),
+      "first",
+    );
+    const other = c.open();
+    const unrelated = await c.memory.remember(
+      other,
+      input("Unrelated"),
+      "other",
+    );
+    fs.writeFileSync(
+      join(c.directory, "memory", "entries", unrelated.entryId, "1.json"),
+      "broken",
+    );
+    expect(
+      c.recall(c.scope, { runId: c.operation.runId }).map(({ ref }) => ref),
+    ).toEqual([first]);
+    expect(() => c.recall(c.scope, { runId: other.runId })).toThrowError(
+      expect.objectContaining({ code: "STORAGE_FAILED" }),
+    );
+  });
+
   it("orders equal timestamps by entry id", async () => {
     const c = setup();
     const refs = await Promise.all([

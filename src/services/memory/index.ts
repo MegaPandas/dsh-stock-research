@@ -24,6 +24,20 @@ import { assertMemoryEntry, assertMemoryState } from "./state.js";
 import type { RunCommands, RunReader } from "../../contracts/run-access.js";
 import { SharedQueries } from "../shared-queries.js";
 
+function receiptRunId(scope: string): string {
+  let value: unknown;
+  try {
+    value = JSON.parse(scope);
+  } catch (cause) {
+    throw new ResearchError("STORAGE_FAILED", "Invalid memory receipt scope.", {
+      cause,
+    });
+  }
+  if (!Array.isArray(value) || typeof value[1] !== "string")
+    throw new ResearchError("STORAGE_FAILED", "Invalid memory receipt scope.");
+  return value[1];
+}
+
 function inputQuery(query: RecallQuery): MemoryInputQuery {
   return {
     scope: { runId: query.runId },
@@ -179,13 +193,23 @@ export class MemoryService implements MemoryAccess {
       const found: MemorySnapshotEntry<MemoryEntry>[] = [];
       const cutoff = Date.parse(scope.cutoff);
       const needle = query.text?.toLowerCase();
-      let pending = Object.entries(index.entries).map(
-        ([entryId, versions]) => ({
+      // Revisions cannot change the linked run. Receipts and entries publish together.
+      const entryIds =
+        query.runId === null
+          ? Object.keys(index.entries)
+          : new Set(
+              index.receipts
+                .filter(({ scope }) => receiptRunId(scope) === query.runId)
+                .map(({ ref }) => ref.entryId),
+            );
+      let pending = Array.from(entryIds, (entryId) => {
+        const versions = index.entries[entryId]!;
+        return {
           entryId,
           versions,
           position: versions.length - 1,
-        }),
-      );
+        };
+      });
       while (pending.length > 0) {
         const refs = pending.map(({ entryId, versions, position }) => ({
           entryId,

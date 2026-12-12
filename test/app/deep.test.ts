@@ -10,7 +10,7 @@ import type {
   ResearchArtifactInput,
 } from "../../src/contracts/artifact-payloads.js";
 import { readCollection } from "../../src/app/collection-input.js";
-import { quickHost } from "../fixtures/quick-host.js";
+import { initialInput, quickHost } from "../fixtures/quick-host.js";
 import type { ResearchObservationView } from "../../src/app/research-view.js";
 import {
   workflowModel,
@@ -179,6 +179,33 @@ describe("stock-deep command and resume", () => {
           (ref) =>
             h.runtime.runs.readArtifact(ref).content as ResearchArtifactInput,
         );
+    const decisionInput = roleRequests
+      .map((request) =>
+        initialInput<{
+          task: { id: string };
+          context: { earlierIssues: unknown[] };
+        }>(request),
+      )
+      .find(({ task }) => task.id === "manager.decision")!;
+    expect(decisionInput.context.earlierIssues).toEqual(
+      expect.arrayContaining([
+        {
+          taskId: "digest.debate.1",
+          disagreements: [
+            "[debate.1.bull] 来源历史版本能否核实？",
+            "[debate.1.bear] 来源历史版本能否核实？",
+          ],
+          openQuestions: [],
+        },
+        {
+          taskId: "digest.analysis",
+          disagreements: [],
+          openQuestions: expect.arrayContaining([
+            "[analysis.fundamentals] 来源历史版本能否核实？",
+          ]),
+        },
+      ]),
+    );
     const plan = contentFor("manager.research")[0]!;
     for (const side of ["bull", "bear"] as const) {
       expect(contentFor(`debate.1.${side}`)[0]).toMatchObject({

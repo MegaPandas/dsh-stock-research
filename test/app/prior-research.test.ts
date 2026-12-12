@@ -59,6 +59,7 @@ it("excludes a past scope whose decision only became available after the new cut
     expect(
       capturePriorResearch(
         runs,
+        { recall: () => [] },
         { ...run.scope, cutoff: "2024-01-03T23:59:59.999Z" },
         candidates,
       ),
@@ -66,6 +67,7 @@ it("excludes a past scope whose decision only became available after the new cut
     expect(
       capturePriorResearch(
         runs,
+        { recall: () => [] },
         {
           ...run.scope,
           date: "2024-02-01",
@@ -78,6 +80,7 @@ it("excludes a past scope whose decision only became available after the new cut
       content: {
         runId: COMPLETED_V4_RUN_ID,
         forecasts: [],
+        review: null,
         referencePrice: { value: 100, unit: "USD/share" },
         targetPrice: { value: 120, unit: "USD/share" },
       },

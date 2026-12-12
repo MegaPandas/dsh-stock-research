@@ -116,14 +116,6 @@ export function registerCollectionSources(
   snapshot: CollectionSnapshot | null,
   captureTimes: ReadonlyMap<string, ISOTime> = new Map(),
 ) {
-  const scope = runs.view(operation).scope;
-  const replay =
-    snapshot === null ? null : runs.replaySnapshot(operation.runId);
-  const originalTask = replay?.tasks.find(
-    (task) => task.taskId === operation.taskId,
-  );
-  const originalEvidence =
-    replay === null ? [] : runs.referenceContext(replay.sourceRunId).evidence;
   const packets: {
     id: string;
     envelope: DataEnvelope<EvidenceData>;
@@ -145,6 +137,15 @@ export function registerCollectionSources(
             ...packet,
             parameters: { table: packet.id, collectionVersion: 1 },
           }));
+  if (!packets.length) return [];
+  const scope = runs.view(operation).scope;
+  const replay =
+    snapshot === null ? null : runs.replaySnapshot(operation.runId);
+  const originalTask = replay?.tasks.find(
+    (task) => task.taskId === operation.taskId,
+  );
+  const originalEvidence =
+    replay === null ? [] : runs.referenceContext(replay.sourceRunId).evidence;
   return packets.map((packet) => {
     const envelope = structuredClone(packet.envelope);
     envelope.cutoff = scope.cutoff;
@@ -189,31 +190,31 @@ export function registerCollectionSources(
             callId,
           )
         : runs.replayEvidence(operation, query, callId, source));
-    const saved = runs.readEvidence<EvidenceData>(sourceRef).envelope;
-    const data = saved.data;
+    const saved = runs.readEvidence<EvidenceData>(sourceRef);
+    const { data } = saved.envelope;
     const capture = snapshotAt === undefined ? {} : { capturedAt: snapshotAt };
-    return "table" in data
-      ? {
-          ...collectionSummary(packet.id, { ...saved, data }),
-          sourceRef,
-          ...capture,
-        }
-      : {
-          id: packet.id,
-          dataset: saved.dataset,
-          sourceRef,
-          ...capture,
-          recordCount:
-            "bars" in data
-              ? data.bars.length
-              : "observations" in data
-                ? data.observations.length
-                : 0,
-          quality: {
-            stale: saved.stale,
-            historicalKnowledge: saved.historicalKnowledge,
-          },
-        };
+    const summary =
+      "table" in data
+        ? {
+            ...collectionSummary(packet.id, { ...saved.envelope, data }),
+            ...capture,
+          }
+        : {
+            id: packet.id,
+            dataset: saved.envelope.dataset,
+            ...capture,
+            recordCount:
+              "bars" in data
+                ? data.bars.length
+                : "observations" in data
+                  ? data.observations.length
+                  : 0,
+            quality: {
+              stale: saved.envelope.stale,
+              historicalKnowledge: saved.envelope.historicalKnowledge,
+            },
+          };
+    return { sourceRef, saved, summary };
   });
 }
 

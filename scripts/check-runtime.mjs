@@ -160,7 +160,7 @@ try {
     "@megapandas/dsh-stock-research/package.json",
   );
   assert.equal(input.versions.plugin, manifest.version);
-  assert.equal(input.versions.prompts.roles, "44");
+  assert.equal(input.versions.prompts.roles, "45");
   assert.equal(input.versions.prompts.digest, "13");
   assert.equal(input.definition.tasks.length, 16);
   assert.equal(input.instructions.length, 16);

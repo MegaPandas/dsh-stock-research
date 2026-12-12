@@ -224,7 +224,8 @@ export function reportHandoff(report: AgentReport) {
             (_issue, index) => `风险${index + 1}按正文条件控制暴露。`,
           )
         : [],
-    openQuestions: [],
+    openQuestions:
+      "handoff" in report.content ? report.content.handoff.openQuestions : [],
   };
 }
 

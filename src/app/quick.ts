@@ -32,6 +32,7 @@ export function apply(ctx: Context, config?: ModelConfig): void {
     {
       jobs: ctx.jobs,
       runs: runtime.runs,
+      memory: runtime.memory,
       operations: runtime.operations,
       executeScheduled: runtime.executeScheduled,
       notify: notifyResearch,
