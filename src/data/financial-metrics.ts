@@ -5,14 +5,13 @@ import type {
 } from "../contracts/collection.js";
 import type { DataGap, ResearchScope } from "../contracts/data.js";
 import { FINANCIAL_FLOW_FIELDS } from "../contracts/financial-tables.js";
+import { reportingPeriod } from "../contracts/operating-period.js";
 import { FINANCIAL_METRICS_VERSION } from "./versions.js";
 
 const yearBefore = (date: string) =>
   `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`;
 const nextDay = (date: string) =>
   new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
-const days = (start: string, end: string) =>
-  (Date.parse(end) - Date.parse(start)) / 86400000 + 1;
 type Input = { packet: CollectionPacket; row: CollectionRow };
 
 /** Pure snapshot calculation: periods and source units are retained, never fetched. */
@@ -119,14 +118,13 @@ export function deriveFinancialMetrics(
           : null,
         `Missing same-period prior-year ${s.field}, current value, or prior value is zero.`,
       );
-      const duration = days(start, date);
+      const period = reportingPeriod(start, date);
       const preceding = sourceRows
         .filter(
           (r) =>
             r.periodStart === start &&
             r.date < date &&
-            days(nextDay(r.date), date) >= 70 &&
-            days(nextDay(r.date), date) <= 110,
+            reportingPeriod(nextDay(r.date), date) === "quarter",
         )
         .sort((a, b) => b.date.localeCompare(a.date))[0];
       const prev = read(
@@ -134,7 +132,7 @@ export function deriveFinancialMetrics(
         s.field,
       );
       const quarter =
-        duration >= 70 && duration <= 110
+        period === "quarter"
           ? current
           : current !== null && prev !== null
             ? current - prev
@@ -153,20 +151,19 @@ export function deriveFinancialMetrics(
         (r) =>
           r.date === priorEnd &&
           r.periodStart === yearBefore(start) &&
-          days(r.periodStart, r.date) >= 330 &&
-          days(r.periodStart, r.date) <= 380,
+          reportingPeriod(r.periodStart, r.date) === "year",
       );
       const annualValue = read(
         annualRow ? { packet: s.input.packet, row: annualRow } : undefined,
         s.field,
       );
       let ttm =
-        duration >= 330 && duration <= 380
+        period === "year"
           ? current
           : current !== null && annualValue !== null && prior !== null
             ? current + annualValue - prior
             : null;
-      if (ttm === null && duration >= 70 && duration <= 110) {
+      if (ttm === null && period === "quarter") {
         const quarters = [s.input.row];
         while (quarters.length < 4) {
           const first = quarters[0]!;
@@ -179,16 +176,14 @@ export function deriveFinancialMetrics(
             (r) =>
               r.date === precedingEnd &&
               r.periodStart !== undefined &&
-              days(r.periodStart, r.date) >= 70 &&
-              days(r.periodStart, r.date) <= 110,
+              reportingPeriod(r.periodStart, r.date) === "quarter",
           );
           if (!previousQuarter) break;
           quarters.unshift(previousQuarter);
         }
         if (
           quarters.length === 4 &&
-          days(quarters[0]!.periodStart!, date) >= 330 &&
-          days(quarters[0]!.periodStart!, date) <= 380
+          reportingPeriod(quarters[0]!.periodStart!, date) === "year"
         ) {
           const amounts = quarters.map((row) =>
             read({ packet: s.input.packet, row }, s.field),

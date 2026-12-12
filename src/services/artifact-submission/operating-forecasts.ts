@@ -8,6 +8,7 @@ import type {
 import type { TaskOperation } from "../../contracts/runs.js";
 import type { RegisteredEvidenceRecord } from "../../contracts/task-data.js";
 import { parseLocalDate } from "../../contracts/time.js";
+import { comparableOperatingPeriod } from "../../contracts/operating-period.js";
 import { EvidenceTimeError, verifyEvidence } from "../../evidence/checks.js";
 import { numberField } from "../../evidence/fields.js";
 
@@ -117,7 +118,14 @@ export function validateOperatingForecasts(
       forecast.low > forecast.high
     )
       invalid("Forecast bounds must form a finite ordered interval.");
-    const key = JSON.stringify([baseline.table, baseline.field, end]);
+    if (forecast.periodStart !== undefined)
+      parseLocalDate(forecast.periodStart);
+    const key = JSON.stringify([
+      baseline.table,
+      baseline.field,
+      forecast.periodStart,
+      end,
+    ]);
     if (seen.has(key)) invalid("Submit one forecast per metric and period.");
     seen.add(key);
     if (
@@ -136,10 +144,6 @@ export function validateOperatingForecasts(
     const table = envelope.data;
     if (!("table" in table) || envelope.dataset !== "fundamentals")
       invalid("The selected evidence is not a fundamentals table.");
-    if (table.basis === "year_to_date" && start.slice(5) !== end.slice(5))
-      invalid(
-        "Year-to-date forecasts require a baseline ending at the same point in the reporting year.",
-      );
     if (!Number.isSafeInteger(baseline.rowIndex) || baseline.rowIndex < 0)
       invalid("Baseline rowIndex must be a nonnegative integer.");
     const row = table.rows[baseline.rowIndex];
@@ -156,6 +160,10 @@ export function validateOperatingForecasts(
     )
       invalid(
         "Baseline row, unit, observation date, availability and value must match the saved operating table.",
+      );
+    if (!comparableOperatingPeriod(table.basis, row, forecast.periodStart, end))
+      invalid(
+        "Use a comparable reporting period. Specify periodStart only for source_reported_period and derived_period_metrics, and match the same year-to-date endpoint for cumulative tables.",
       );
     const timingGap = verifyObservation(
       context.scope,

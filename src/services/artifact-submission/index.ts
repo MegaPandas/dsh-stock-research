@@ -194,6 +194,7 @@ export class ArtifactService {
                   locator.taskId === reference.taskId &&
                   locator.table === reference.table &&
                   locator.field === reference.field &&
+                  locator.periodStart === reference.periodStart &&
                   locator.periodEnd === reference.periodEnd,
               )
             )

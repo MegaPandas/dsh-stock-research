@@ -72,6 +72,51 @@ const original = [
   },
 ];
 
+it.each(["source_reported_period", "derived_period_metrics"])(
+  "matches the forecast period independently of row order for %s",
+  (basis) => {
+    const prior = structuredClone(original);
+    prior[0]!.basis = basis;
+    Object.assign(prior[0]!.rows[0]!, { periodStart: "2023-10-01" });
+    const current = structuredClone(actuals);
+    const data = current.packets[0]!.envelope.data;
+    data.basis = basis;
+    const quarter = { ...data.rows[0]!, periodStart: "2024-10-01" };
+    const annual = {
+      ...quarter,
+      periodStart: "2024-01-01",
+      values: { REVENUE: 440 },
+    };
+    const explicit = structuredClone(forecast);
+    explicit.forecast.periodStart = quarter.periodStart;
+    const compare = () =>
+      compareOperatingForecasts([explicit, forecast], prior, current, scope);
+    for (const rows of [
+      [annual, quarter],
+      [quarter, annual],
+    ]) {
+      data.rows = rows;
+      expect(compare()).toMatchObject([
+        { status: "observed", actual: 118, forecastError: 3 },
+        { status: "observed", actual: 118, forecastError: 3 },
+      ]);
+    }
+    data.rows = [annual];
+    expect(compare().map(({ status }) => status)).toEqual([
+      "unavailable",
+      "unavailable",
+    ]);
+    data.rows = [quarter, { ...quarter, periodStart: "2024-09-30" }];
+    expect(compare()).toMatchObject([
+      { status: "observed" },
+      { status: "unavailable" },
+    ]);
+    expect(renderOperatingComparisons(compare())).toContain(
+      "2024-10-01 至 2024-12-31",
+    );
+  },
+);
+
 it("computes the observed interval miss and carry-forward error from the same field and period basis", () => {
   const result = compareOperatingForecasts(
     [forecast],

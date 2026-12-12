@@ -3,7 +3,7 @@ import type {
   AgentReportContent,
   AgentReportKind,
 } from "../contracts/agent-reports.js";
-import { inline, valueText } from "./render.js";
+import { forecastPeriodText, inline, valueText } from "./render.js";
 import { renderValuation } from "./valuation.js";
 
 function list(title: string, items: readonly string[]): string[] {
@@ -74,7 +74,7 @@ const renderers: {
         "经营预测",
         (content.operatingForecasts ?? []).map(
           ({ metric, unit, baseline, forecast, mechanism, invalidation }) =>
-            `${metric}截至 ${forecast.periodEnd} 预计为 ${forecast.low}–${forecast.high} ${unit}。` +
+            `${metric}（${forecastPeriodText(forecast)}）预计为 ${forecast.low}–${forecast.high} ${unit}。` +
             `基准为 ${baseline.periodEnd} 的 ${baseline.value} ${unit}（${baseline.table} 快照索引 ${baseline.rowIndex}，字段 ${baseline.field}，披露时间 ${baseline.availableAt ?? baseline.publishedDate ?? "待核实"}）。` +
             (forecast.expectedDisclosureDate === null
               ? ""
@@ -172,8 +172,8 @@ const renderers: {
       ...list(
         "定价引用的经营预测",
         (content.pricingForecasts ?? []).map(
-          ({ table, field, periodEnd, artifact }) =>
-            `${inline(table)} · ${inline(field)} · ${periodEnd} · 基本面报告版本 ${artifact.revision}`,
+          (ref) =>
+            `${inline(ref.table)} · ${inline(ref.field)} · ${forecastPeriodText(ref)} · 基本面报告版本 ${ref.artifact.revision}`,
         ),
       ),
       ...list("定价情景", pricing),

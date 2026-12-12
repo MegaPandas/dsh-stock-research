@@ -229,20 +229,29 @@ const targetPriceRecordSchema = withOptional(
     }),
   },
 );
-const pricingForecastLocator = object({
+const forecastStart = {
+  periodStart: text(
+    "Forecast period start, YYYY-MM-DD. Required for source_reported_period and derived_period_metrics. Omit for fixed-basis tables.",
+  ),
+};
+const forecastCoordinates = {
   taskId: text("Task ID of the fixed fundamentals report."),
   table: text("Forecast baseline table ID."),
   field: text("Forecast baseline field ID."),
   periodEnd: text("Forecast period end, YYYY-MM-DD."),
-});
-const pricingForecastReference = object({
-  ...pricingForecastLocator.properties,
-  artifact: object({
-    runId: text("Run containing the forecast."),
-    artifactId: text("Fixed fundamentals report ID."),
-    revision: { type: "number" },
-  }),
-});
+};
+const pricingForecastLocator = withOptional(forecastCoordinates, forecastStart);
+const pricingForecastReference = withOptional(
+  {
+    ...forecastCoordinates,
+    artifact: object({
+      runId: text("Run containing the forecast."),
+      artifactId: text("Fixed fundamentals report ID."),
+      revision: { type: "number" },
+    }),
+  },
+  forecastStart,
+);
 export type PricingForecastLocator = SchemaValue<typeof pricingForecastLocator>;
 export type PricingForecastReference = SchemaValue<
   typeof pricingForecastReference
@@ -313,14 +322,17 @@ export const operatingForecastSchema = object({
       ),
     ),
   }),
-  forecast: object({
-    periodEnd: text("Future comparable reporting period end, YYYY-MM-DD."),
-    low: { type: "number" as const },
-    high: { type: "number" as const },
-    expectedDisclosureDate: nullable(
-      text("Expected disclosure date, YYYY-MM-DD, or null when unknown."),
-    ),
-  }),
+  forecast: withOptional(
+    {
+      periodEnd: text("Future comparable reporting period end, YYYY-MM-DD."),
+      low: { type: "number" as const },
+      high: { type: "number" as const },
+      expectedDisclosureDate: nullable(
+        text("Expected disclosure date, YYYY-MM-DD, or null when unknown."),
+      ),
+    },
+    forecastStart,
+  ),
   mechanism: text(
     "Derive the range from the comparable baseline and traceable evidence. Cite the underlying driver observations and their periods.",
   ),

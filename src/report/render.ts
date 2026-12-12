@@ -1,5 +1,17 @@
 import type { ArtifactInput, NumericClaim } from "../contracts/artifacts.js";
 
+export function forecastPeriodText({
+  periodStart,
+  periodEnd,
+}: {
+  periodStart?: string | undefined;
+  periodEnd: string;
+}): string {
+  return periodStart === undefined
+    ? periodEnd
+    : `${periodStart} 至 ${periodEnd}`;
+}
+
 export function inline(text: string): string {
   return text.replace(/[\\`*_[\]<>#|]/g, "\\$&").replace(/\r?\n/g, " ");
 }

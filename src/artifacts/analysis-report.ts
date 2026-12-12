@@ -40,6 +40,9 @@ export function fixedOperatingForecasts(
         taskId: version.taskId,
         table: baseline.table,
         field: baseline.field,
+        ...(forecast.periodStart === undefined
+          ? {}
+          : { periodStart: forecast.periodStart }),
         periodEnd: forecast.periodEnd,
       },
       artifact: version.ref,

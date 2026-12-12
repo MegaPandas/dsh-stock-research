@@ -386,7 +386,10 @@ describe("persisted research role preparation", () => {
         ({ id }) => id === "analysis.fundamentals",
       )!.instructionVersion = 3;
       const snapshot = collection(h.scope);
-      snapshot.packets.push(operatingPacket(h.scope, revenue));
+      const packet = operatingPacket(h.scope, revenue);
+      packet.envelope.data.basis = "source_reported_period";
+      packet.envelope.data.rows[0]!.periodStart = `${packet.envelope.data.rows[0]!.date.slice(0, 4)}-07-01`;
+      snapshot.packets.push(packet);
       attachCollection(h.input, snapshot);
       const { runId } = openPrepared(
         h,
@@ -479,6 +482,20 @@ describe("persisted research role preparation", () => {
           code: "INVALID_INPUT",
           message: expect.stringContaining("finite ordered interval"),
         });
+        const year = forecast.forecast.periodEnd.slice(0, 4);
+        for (const period of [{}, { periodStart: `${year}-01-01` }]) {
+          await execute("stock_write_report", {
+            operatingForecasts: [
+              { ...forecast, forecast: { ...forecast.forecast, ...period } },
+            ],
+          });
+          await execute("stock_write_handoff", reportHandoff(report));
+          await expect(execute("stock_submit", {})).rejects.toMatchObject({
+            code: "INVALID_INPUT",
+            message: expect.stringContaining("periodStart"),
+          });
+        }
+        forecast.forecast.periodStart = `${year}-07-01`;
         await execute("stock_write_report", { operatingForecasts: [forecast] });
         await execute("stock_write_handoff", reportHandoff(report));
         expect(await execute("stock_submit", {})).toEqual({

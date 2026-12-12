@@ -2,7 +2,13 @@ import type { DecisionResult, Rating } from "../contracts/artifact-payloads.js";
 import type { ValuationRecord } from "../contracts/agent-reports.js";
 import type { ArtifactVersion, NumericClaim } from "../contracts/artifacts.js";
 import type { ArtifactRef, ISOTime } from "../contracts/data.js";
-import { formatNumber, inline, numberText, valueText } from "./render.js";
+import {
+  forecastPeriodText,
+  formatNumber,
+  inline,
+  numberText,
+  valueText,
+} from "./render.js";
 import { PRICE_RATING_POLICY } from "../contracts/rating-policy.js";
 import {
   priceRating,
@@ -62,14 +68,9 @@ function pricingScenarios(
     return `${formatted}（${priceDirection(base.value, value)}，${RATINGS[priceRating(base.value, value)!]}）`;
   };
   const lines: string[] = [];
-  for (const {
-    table,
-    field,
-    periodEnd,
-    artifact,
-  } of content.pricingForecasts ?? [])
+  for (const ref of content.pricingForecasts ?? [])
     lines.push(
-      `定价引用 ${inline(table)} 的 ${inline(field)}，预测期截至 ${periodEnd}。[基本面报告版本 ${artifact.revision}](${artifactPath(artifact)})`,
+      `定价引用 ${inline(ref.table)} 的 ${inline(ref.field)}，预测期${ref.periodStart === undefined ? "截至" : "为"} ${forecastPeriodText(ref)}。[基本面报告版本 ${ref.artifact.revision}](${artifactPath(ref.artifact)})`,
     );
   if (content.targetPriceLimitation !== undefined && target === null)
     lines.push(`目标价依据不足。 ${content.targetPriceLimitation}`);

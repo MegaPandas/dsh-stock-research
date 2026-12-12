@@ -1846,6 +1846,7 @@ it.each(["different-value", "missing-calculation"] as const)(
     );
     const forecastReport = agentAnalysisReport();
     const forecast = operatingForecast(f.input.definition.scope);
+    forecast.forecast.periodStart = `${forecast.forecast.periodEnd.slice(0, 4)}-07-01`;
     forecastReport.content.operatingForecasts = [forecast];
     const fundamentals = f.runs.commitArtifact(
       {
@@ -1895,6 +1896,7 @@ it.each(["different-value", "missing-calculation"] as const)(
       taskId: fundamentalsTask.taskId,
       table: forecast.baseline.table,
       field: forecast.baseline.field,
+      periodStart: forecast.forecast.periodStart,
       periodEnd: forecast.forecast.periodEnd,
     };
     const draftInput = roleReportInput(
@@ -1966,6 +1968,20 @@ it.each(["different-value", "missing-calculation"] as const)(
         operation,
         [withInvalidReference],
         "wrong-period",
+      ),
+    ).toThrow(/each citation must match/);
+    (
+      withInvalidReference.payload.report as AgentReport<"decision_draft">
+    ).content.pricingForecasts![0] = {
+      ...locator,
+      artifact: fundamentals,
+      periodStart: `${locator.periodEnd.slice(0, 4)}-01-01`,
+    };
+    expect(() =>
+      service.validateArtifact(
+        operation,
+        [withInvalidReference],
+        "wrong-start",
       ),
     ).toThrow(/each citation must match/);
     const withoutReference = structuredClone(artifact);
