@@ -104,7 +104,7 @@ const stageNames: Record<string, string> = {
   "digest.debate.1": "第一轮讨论摘要",
   "debate.2": "第二轮多空讨论",
   "digest.debate.2": "第二轮讨论摘要",
-  "manager.research": "研究计划",
+  "manager.research": "分歧处理与研究计划",
   "digest.plan": "计划摘要",
   risk: "风险评估",
   "digest.risk": "风险摘要",

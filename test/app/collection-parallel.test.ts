@@ -244,7 +244,7 @@ describe("application collection branches", () => {
       f.macro.released.resolve();
       expect((await f.h.waitForResearch(ack))?.result.kind).toBe("success");
       const final = f.h.runtime.runs.view({ runId: runId! });
-      expect(final.tasks).toHaveLength(mode === "quick" ? 15 : 24);
+      expect(final.tasks).toHaveLength(mode === "quick" ? 15 : 21);
       expect(final.tasks.every(({ status }) => status === "succeeded")).toBe(
         true,
       );

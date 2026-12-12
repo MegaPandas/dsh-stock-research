@@ -10,6 +10,8 @@ import type { QuickQuerySnapshot } from "./protocol.js";
 import { PUBLIC_SEARCH_LIMITS } from "../public-research.js";
 import {
   analystTask,
+  debateTasks,
+  DEBATE_STAGE,
   captureResearchInput,
   collectionTasks,
   DIGEST_RISK_RULE,
@@ -26,12 +28,7 @@ const ANALYSTS = [
 ] as const;
 export const QUICK_RESEARCH_STAGES: readonly StageDefinition[] = [
   { id: "analysis", taskIds: [...ANALYSTS], beforeTasks: ["digest.analysis"] },
-  {
-    id: "debate.1",
-    taskIds: ["debate.1.bull", "debate.1.bear"],
-    beforeTasks: ["digest.debate.1"],
-    dispatch: "together",
-  },
+  DEBATE_STAGE,
   { id: "risk", taskIds: ["risk.main"], beforeTasks: ["digest.risk"] },
   {
     id: "manager.decision",
@@ -42,7 +39,6 @@ export const QUICK_RESEARCH_STAGES: readonly StageDefinition[] = [
 const BRIEFS = {
   ...SHARED_BRIEFS,
   "digest.analysis": `Combine the four analyses' core judgments, drivers, outlooks and key disagreements. Identify specific questions affecting the debate; preserve factual periods and business definitions. ${DIGEST_RISK_RULE}`,
-  "digest.debate.1": `Combine the original analysis digest and this round's bull/bear claims. Identify each side's evidence, counterevidence and disagreements that determine the judgment. ${DIGEST_RISK_RULE}`,
   "risk.main":
     "Review financial, liquidity, valuation, event and execution risks from the fixed debate digest. For each, explain loss mechanisms, impact, triggers, investor exposure or position constraints, and recommendations for reassessment or exit. Treat company operating actions such as capex, inventory management and credit policy as observations. Read original reports through the catalog for detail.",
   "digest.risk": `Combine the debate digest and risk review to identify risks and open questions affecting the decision. Summarize each risk's key impact, trigger or action constraint in one entry; retain full detail in the original report. Supply fixed inputs for the manager's itemized responses. ${DIGEST_RISK_RULE}`,
@@ -65,30 +61,7 @@ export function createQuickInput(
     ),
   ];
   tasks.push(
-    task(
-      "digest.analysis",
-      { kind: "service", service: "digest" },
-      [...ANALYSTS],
-      ["digest"],
-    ),
-    task(
-      "debate.1.bull",
-      { kind: "role", role: "discussion", specialty: "bull" },
-      ["digest.analysis"],
-      ["debate"],
-    ),
-    task(
-      "debate.1.bear",
-      { kind: "role", role: "discussion", specialty: "bear" },
-      ["digest.analysis"],
-      ["debate"],
-    ),
-    task(
-      "digest.debate.1",
-      { kind: "service", service: "digest" },
-      ["digest.analysis", "debate.1.bull", "debate.1.bear"],
-      ["digest"],
-    ),
+    ...debateTasks(ANALYSTS),
     task(
       "risk.main",
       { kind: "role", role: "discussion", specialty: "risk" },

@@ -1,6 +1,7 @@
 import type { OpenRunInput } from "../../contracts/runs.js";
 import type {
   RunDefinition,
+  StageDefinition,
   TaskDefinition,
 } from "../../contracts/workflow.js";
 import type {
@@ -42,6 +43,7 @@ export const SHARED_BRIEFS = {
     "Produce a fundamentals stage memo from fixed snapshots. For A-shares, read key financial metrics, single-quarter data and detailed statements for the latest 12 reporting periods using comparable reporting bases. Inspect debt, leases, minority interests and depreciation before declaring valuation inputs missing. Trace a material historical change in earnings or cash flow between two dated comparable periods to its observed drivers. Quantify contributions where disclosed and identify what remains unexplained. Test the explanation against another period or a competing explanation. Identify which drivers still operate at the cutoff, with current evidence. In outlook, forecast a named operating metric for a specific reporting period: give the latest comparable observation and its unit, a base estimate or range, alternative assumption and its effect, next observable release and a result that would overturn the base case. Record operatingForecasts with fixed observation coordinates and a comparable future disclosure. Relate a change in each decisive business driver to the forecast range. Use these assumptions to forecast earnings or cash flows and save a research-date per-share valuation. Justify inputs independently of the subject stock's price and trading multiples. Use context.publicOperatingFacts for dated business observations, cite their sources and identify any gaps in coverage of historical periods. Distinguish consolidated/parent-attributable figures, cumulative/single-quarter figures and announcement dates. Hand off calculation IDs, values, assumptions and sensitivities for downstream pricing. For US stocks, use cataloged data.",
   "analysis.macro":
     "Produce a macro stage memo from fixed snapshots. For A-shares, use China's GDP, CPI/PPI, manufacturing and nonmanufacturing PMI, M0/M1/M2, total social financing, LPR, industrial output, retail sales, investment, imports and exports. Explain conditions and changes using source-defined monthly, quarterly and cumulative bases. Describe growth, inflation, credit, rates and FX, then transmission to the company through demand, costs, financing and currency conversion, with necessary conditions. Distinguish aggregate observations, industry transmission and company variables. Give base and alternative paths over an explicit horizon, risks and watch signals for downstream business and valuation analysis. Read fixed daily/weekly/monthly snapshots of XAU/USD, DXY, USD/CNY, USD/CNH, EUR/USD and USD/JPY, plus the latest 60 source-provided daily observations of Chinese and US 10-year sovereign yields. Use spot FX and retain quote direction. Yield units are percent; keep missing country values null. For US macro, use cataloged data. Retain each series' units and latest observation period.",
+  "digest.debate.1": `Combine the original analysis digest and this round's bull/bear claims. Identify each side's evidence, counterevidence and disagreements that determine the judgment. ${DIGEST_RISK_RULE}`,
   "debate.1.bull":
     "Independently build a bull case from the analysis digest: supporting claims, mechanisms, counterevidence and conditions, identifying variables that determine upside. Test whether favorable factors are priced in. Explain underpriced improvements in expectations, catalysts and their effects on earnings or valuation multiples. Read original reports through the catalog for detail; submit your claims and responses.",
   "debate.1.bear":
@@ -75,6 +77,42 @@ export function researchTask(
         ? 3
         : 2,
   };
+}
+
+export const DEBATE_STAGE: StageDefinition = {
+  id: "debate.1",
+  taskIds: ["debate.1.bull", "debate.1.bear"],
+  beforeTasks: ["digest.debate.1"],
+  dispatch: "together",
+};
+
+export function debateTasks(analysts: readonly string[]): TaskDefinition[] {
+  return [
+    researchTask(
+      "digest.analysis",
+      { kind: "service", service: "digest" },
+      [...analysts],
+      ["digest"],
+    ),
+    researchTask(
+      "debate.1.bull",
+      { kind: "role", role: "discussion", specialty: "bull" },
+      ["digest.analysis"],
+      ["debate"],
+    ),
+    researchTask(
+      "debate.1.bear",
+      { kind: "role", role: "discussion", specialty: "bear" },
+      ["digest.analysis"],
+      ["debate"],
+    ),
+    researchTask(
+      "digest.debate.1",
+      { kind: "service", service: "digest" },
+      ["digest.analysis", "debate.1.bull", "debate.1.bear"],
+      ["digest"],
+    ),
+  ];
 }
 
 export function analystTask(

@@ -36,6 +36,7 @@ export function prepareRoleReport(
     price: ArtifactNumber | null;
     valuationMethods?: ValuationMethods;
     publicRole: boolean;
+    disagreements?: string[];
   },
   previous?: RoleReportSeed,
 ) {
@@ -46,7 +47,7 @@ export function prepareRoleReport(
       : `${definition.executor.specialty}阶段分析`,
     debate: definition.executor.specialty === "bull" ? "多方讨论" : "空方讨论",
     risk: "风控分析",
-    plan: "研究计划",
+    plan: "分歧处理与研究计划",
     decision_draft: "经理决策",
   };
   let submittedReport: AgentReport<RoleReportKind> | undefined;
@@ -57,6 +58,19 @@ export function prepareRoleReport(
     exec: ToolRunContext,
     stageHandoff?: StageHandoff,
   ) => {
+    if (inputs.disagreements?.length) {
+      const questions = new Set(
+        (report as AgentReport<"plan">).content.questions.map(
+          (item) => item.question,
+        ),
+      );
+      for (const point of inputs.disagreements)
+        if (!questions.has(point))
+          throw new ResearchError(
+            "INVALID_INPUT",
+            `questions: missing fixed disagreement: ${point}`,
+          );
+    }
     if (publicRole) {
       const facts =
         (report as AgentReport<"analysis">).content.operatingFacts ?? [];

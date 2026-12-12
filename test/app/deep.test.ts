@@ -153,13 +153,13 @@ describe("stock-deep command and resume", () => {
     expect(view.scope).toEqual(before.scope);
     expect(view.mode).toBe("deep");
     expect(view.status).toBe("completed");
-    expect(view.tasks).toHaveLength(24);
+    expect(view.tasks).toHaveLength(21);
     expect(
       view.tasks.every(
         (task) => task.status === "succeeded" && task.attempt === 1,
       ),
     ).toBe(true);
-    expect(model.state.taskIds).toHaveLength(24);
+    expect(model.state.taskIds).toHaveLength(21);
     expect(model.state.taskIds.filter((id) => id.startsWith("data."))).toEqual([
       "data.market",
       "data.fundamentals",
@@ -206,15 +206,13 @@ describe("stock-deep command and resume", () => {
       kind: "plan",
       payload: {
         report: {
-          summary: "围绕固定分析与两轮讨论确定研究问题。",
+          summary: "记录多空分歧和待核实事项。",
           content: {
-            questions: [
-              {
-                question: "来源历史版本能否核实？",
-                whyItMatters: "决定当时可知信息的比较范围。",
-                nextStep: "核对原披露时间和对应版本。",
-              },
-            ],
+            questions: ["bull", "bear"].map((side) => ({
+              question: `[debate.1.${side}] 来源历史版本能否核实？`,
+              whyItMatters: "决定当时可知信息的比较范围。",
+              nextStep: "核对原披露时间和对应版本。",
+            })),
             constraints: ["采用同一统计期间和价格口径。"],
           },
         },

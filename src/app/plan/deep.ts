@@ -10,6 +10,8 @@ import type { QuickQuerySnapshot } from "./protocol.js";
 import { PUBLIC_SEARCH_LIMITS } from "../public-research.js";
 import {
   analystTask,
+  debateTasks,
+  DEBATE_STAGE,
   captureResearchInput,
   collectionTasks,
   DIGEST_RISK_RULE,
@@ -17,7 +19,7 @@ import {
   SHARED_BRIEFS,
 } from "./inputs.js";
 
-export const DEEP_MODE_VERSION = "deep/11";
+export const DEEP_MODE_VERSION = "deep/12";
 const ANALYSTS = [
   "analysis.market",
   "analysis.fundamentals",
@@ -29,12 +31,7 @@ const ANALYSTS = [
 const RISKS = ["risk.finance", "risk.valuation", "risk.events"];
 export const DEEP_RESEARCH_STAGES: readonly StageDefinition[] = [
   { id: "analysis", taskIds: [...ANALYSTS], beforeTasks: ["digest.analysis"] },
-  ...[1, 2].map((round): StageDefinition => ({
-    id: `debate.${round}`,
-    taskIds: [`debate.${round}.bull`, `debate.${round}.bear`],
-    beforeTasks: [`digest.debate.${round}`],
-    dispatch: "together",
-  })),
+  DEBATE_STAGE,
   {
     id: "manager.research",
     taskIds: ["manager.research"],
@@ -60,15 +57,10 @@ const BRIEFS = {
   "analysis.quality":
     "Review earnings quality, cash conversion and nonrecurring items using the fixed financial statements. Hand off comparable figures and adjustments to fundamentals.",
   "digest.analysis": `Combine the six analyses' core judgments, drivers, outlooks and key disagreements. Identify specific questions affecting the debate; preserve factual periods and business definitions. ${DIGEST_RISK_RULE}`,
-  "digest.debate.1": `Combine the original analysis digest and this round's bull/bear claims. Identify each side's evidence, counterevidence and disagreements that determine the judgment. ${DIGEST_RISK_RULE}`,
-  "debate.2.bull":
-    "Continue the bull case from the first-round debate digest. Address existing counterevidence and bear-case invalidation conditions; identify remaining disagreements and variables determining upside. Read original reports as needed; submit your claims and responses.",
-  "debate.2.bear":
-    "Continue the bear case from the same first-round debate digest. Address the bull side's evidence, constraints and invalidation conditions; identify remaining disagreements and variables determining downside. Read original reports as needed; submit your claims and responses.",
-  "digest.debate.2": `Combine the prior digest and both sides' second-round responses. Identify supporting evidence, counterevidence and unresolved key disagreements for the research manager's plan. Repeated claims are not independent evidence. ${DIGEST_RISK_RULE}`,
   "manager.research":
-    "Build a research plan from the second-round debate digest. Specify research questions, analysis paths, key assumptions, required data, risks and checkpoints. Tie each data requirement to a specific research question; output plan.",
-  "digest.plan": `Combine the final debate digest and research plan for the risk-review specialties. Preserve key assumptions, required data, checkpoints, unresolved disagreements and inherited risks. ${DIGEST_RISK_RULE}`,
+    "Record each attributed disagreement from the debate digest in questions using its exact text as question. Use whyItMatters for its effect on the fixed assumptions or forecast, and nextStep for the disposition or outstanding check. Use constraints for remaining limits.",
+  "digest.plan":
+    "Hand off the research manager's conclusions and outstanding checks.",
   "risk.finance":
     "Review financial quality, solvency and liquidity risks against the fixed plan. Provide loss mechanisms, triggers, investor exposure or position constraints, and recommendations for reassessment or exit. Treat company capex, inventory and credit actions as observations. Read original reports as needed.",
   "risk.valuation":
@@ -100,41 +92,17 @@ export function createDeepInput(
     }),
   ];
   tasks.push(
-    task("digest.analysis", { kind: "service", service: "digest" }, ANALYSTS, [
-      "digest",
-    ]),
-  );
-  for (const round of [1, 2]) {
-    const upstream = round === 1 ? "digest.analysis" : "digest.debate.1";
-    for (const side of ["bull", "bear"])
-      tasks.push(
-        task(
-          `debate.${round}.${side}`,
-          { kind: "role", role: "discussion", specialty: side },
-          [upstream],
-          ["debate"],
-        ),
-      );
-    tasks.push(
-      task(
-        `digest.debate.${round}`,
-        { kind: "service", service: "digest" },
-        [upstream, `debate.${round}.bull`, `debate.${round}.bear`],
-        ["digest"],
-      ),
-    );
-  }
-  tasks.push(
+    ...debateTasks(ANALYSTS),
     task(
       "manager.research",
       { kind: "role", role: "manager", specialty: "research" },
-      ["digest.debate.2"],
+      ["digest.debate.1"],
       ["plan"],
     ),
     task(
       "digest.plan",
       { kind: "service", service: "digest" },
-      ["digest.debate.2", "manager.research"],
+      ["digest.debate.1", "manager.research"],
       ["digest"],
     ),
   );

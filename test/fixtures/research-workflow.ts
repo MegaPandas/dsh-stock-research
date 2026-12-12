@@ -441,15 +441,15 @@ export function workflowModel(
       };
     } else if (role.task.id === "manager.research") {
       report = {
-        summary: "围绕固定分析与两轮讨论确定研究问题。",
+        summary: "记录多空分歧和待核实事项。",
         content: {
-          questions: [
-            {
-              question: "来源历史版本能否核实？",
-              whyItMatters: "决定当时可知信息的比较范围。",
-              nextStep: "核对原披露时间和对应版本。",
-            },
-          ],
+          questions: (
+            role.context.materials[0] as AgentReport<"digest">
+          ).content.disagreements.map((question) => ({
+            question,
+            whyItMatters: "决定当时可知信息的比较范围。",
+            nextStep: "核对原披露时间和对应版本。",
+          })),
           constraints: ["采用同一统计期间和价格口径。"],
         },
       };

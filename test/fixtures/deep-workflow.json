@@ -91,29 +91,14 @@
       "inputTasks": ["digest.analysis", "debate.1.bull", "debate.1.bear"]
     },
     {
-      "id": "debate.2.bull",
-      "dependsOn": ["digest.debate.1"],
-      "inputTasks": ["digest.debate.1"]
-    },
-    {
-      "id": "debate.2.bear",
-      "dependsOn": ["digest.debate.1"],
-      "inputTasks": ["digest.debate.1"]
-    },
-    {
-      "id": "digest.debate.2",
-      "dependsOn": ["digest.debate.1", "debate.2.bull", "debate.2.bear"],
-      "inputTasks": ["digest.debate.1", "debate.2.bull", "debate.2.bear"]
-    },
-    {
       "id": "manager.research",
-      "dependsOn": ["digest.debate.2"],
-      "inputTasks": ["digest.debate.2"]
+      "dependsOn": ["digest.debate.1"],
+      "inputTasks": ["digest.debate.1"]
     },
     {
       "id": "digest.plan",
-      "dependsOn": ["digest.debate.2", "manager.research"],
-      "inputTasks": ["digest.debate.2", "manager.research"]
+      "dependsOn": ["digest.debate.1", "manager.research"],
+      "inputTasks": ["digest.debate.1", "manager.research"]
     },
     {
       "id": "risk.finance",

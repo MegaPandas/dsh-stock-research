@@ -208,6 +208,13 @@ export function prepareUnifiedRole(
     context,
     reportKind,
     {
+      ...(reportKind === "plan"
+        ? {
+            disagreements: roots.flatMap(({ content }) =>
+              content.kind === "digest" ? content.payload.disagreements : [],
+            ),
+          }
+        : {}),
       inputRefs: fixedInputs.map(({ ref }) => ref),
       reportRefs: new Map(reports.map(({ taskId, ref }) => [taskId, ref])),
       tables,
@@ -253,7 +260,9 @@ export function prepareUnifiedRole(
             },
             context: {
               ...(context.brief && { brief: context.brief }),
-              ...(reportKind === "decision_draft"
+              ...(reportKind === "decision_draft" ||
+              reportKind === "plan" ||
+              reportKind === "debate"
                 ? {
                     availablePricingForecasts: fixedOperatingForecasts(
                       reports,

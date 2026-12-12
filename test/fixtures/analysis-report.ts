@@ -216,7 +216,8 @@ export async function* reportSubmission(
 export function reportHandoff(report: AgentReport) {
   return {
     keyPoints: ["阶段判断与依据已核对，详见报告。"],
-    disagreements: [],
+    disagreements:
+      "arguments" in report.content ? report.content.openQuestions : [],
     risks:
       "issues" in report.content
         ? report.content.issues.map(

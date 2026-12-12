@@ -411,7 +411,7 @@ describe("interactive research stage plans", () => {
     expect(
       interactiveQuick.definition.stages!.map((stage) => stage.id),
     ).toEqual(["analysis", "debate.1", "risk", "manager.decision"]);
-    expect(interactiveDeep.definition.stages).toHaveLength(6);
+    expect(interactiveDeep.definition.stages).toHaveLength(5);
     expect(
       interactiveDeep.definition.stages!.find(
         (stage) => stage.id === "analysis",
@@ -430,7 +430,7 @@ describe("interactive research stage plans", () => {
       interactiveDeep.definition
         .stages!.filter(({ dispatch }) => dispatch === "together")
         .map(({ id }) => id),
-    ).toEqual(["debate.1", "debate.2"]);
+    ).toEqual(["debate.1"]);
     expect(() =>
       validateRunDefinition(interactiveQuick.definition),
     ).not.toThrow();
