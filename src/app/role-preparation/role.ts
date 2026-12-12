@@ -138,7 +138,8 @@ export function prepareUnifiedRole(
   const publicRole = claim.taskId === PUBLIC_RESEARCH_TASK;
   let systemPrompt = profile.prompts[definition.executor.role];
   const tools = reader.catalog.length === 0 ? [] : [reader.tool];
-  const visibleTables = fundamentals ? operatingCollection(tables) : tables;
+  const operating = fundamentals || claim.taskId === "analysis.quality";
+  const visibleTables = operating ? operatingCollection(tables) : tables;
   const valuation = prepareRoleValuation(
     services,
     context,
@@ -273,7 +274,7 @@ export function prepareUnifiedRole(
                 )
                 .map(({ content }) => reportMaterial(content)),
               dataCatalog:
-                fundamentals && collection !== null
+                operating && collection !== null
                   ? visibleTables.map(({ id, envelope, snapshotAt }) => ({
                       ...collectionSummary(id, envelope),
                       ...(snapshotAt === undefined

@@ -23,8 +23,18 @@
     },
     {
       "id": "analysis.fundamentals",
-      "dependsOn": ["data.fundamentals", "analysis.public"],
-      "inputTasks": ["data.fundamentals", "analysis.public"]
+      "dependsOn": [
+        "data.fundamentals",
+        "analysis.public",
+        "analysis.industry",
+        "analysis.quality"
+      ],
+      "inputTasks": [
+        "data.fundamentals",
+        "analysis.public",
+        "analysis.industry",
+        "analysis.quality"
+      ]
     },
     {
       "id": "analysis.macro",
@@ -32,19 +42,14 @@
       "inputTasks": ["data.macro"]
     },
     {
-      "id": "analysis.business",
+      "id": "analysis.industry",
+      "dependsOn": ["analysis.public"],
+      "inputTasks": ["analysis.public"]
+    },
+    {
+      "id": "analysis.quality",
       "dependsOn": ["data.fundamentals"],
       "inputTasks": ["data.fundamentals"]
-    },
-    {
-      "id": "analysis.geopolitics",
-      "dependsOn": ["data.macro"],
-      "inputTasks": ["data.macro"]
-    },
-    {
-      "id": "analysis.sentiment",
-      "dependsOn": ["data.market"],
-      "inputTasks": ["data.market"]
     },
     {
       "id": "analysis.public",
@@ -57,18 +62,16 @@
         "analysis.market",
         "analysis.fundamentals",
         "analysis.macro",
-        "analysis.business",
-        "analysis.geopolitics",
-        "analysis.sentiment",
+        "analysis.industry",
+        "analysis.quality",
         "analysis.public"
       ],
       "inputTasks": [
         "analysis.market",
         "analysis.fundamentals",
         "analysis.macro",
-        "analysis.business",
-        "analysis.geopolitics",
-        "analysis.sentiment",
+        "analysis.industry",
+        "analysis.quality",
         "analysis.public"
       ]
     },

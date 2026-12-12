@@ -416,7 +416,7 @@ describe("interactive research stage plans", () => {
       interactiveDeep.definition.stages!.find(
         (stage) => stage.id === "analysis",
       )!.taskIds,
-    ).toHaveLength(7);
+    ).toHaveLength(6);
     expect(
       interactiveDeep.definition.stages!.find((stage) => stage.id === "risk")!
         .taskIds,

@@ -50,7 +50,7 @@ afterEach(async () => {
 });
 
 describe("stock-deep command and resume", () => {
-  it("opens deep and resumes all twenty-five nodes with plan, risk responses and retained source gaps", async () => {
+  it("opens deep and resumes all tasks with plan, risk responses and retained source gaps", async () => {
     let opening = true;
     const model = workflowModel();
     const h = await quickHost(async function* (
@@ -110,7 +110,7 @@ describe("stock-deep command and resume", () => {
     const analyses = before.tasks.filter(({ taskId }) =>
       taskId.startsWith("analysis."),
     );
-    expect(analyses).toHaveLength(7);
+    expect(analyses).toHaveLength(6);
     expect(
       analyses.every(
         ({ status, attempt }) => status === "succeeded" && attempt === 1,
@@ -153,13 +153,13 @@ describe("stock-deep command and resume", () => {
     expect(view.scope).toEqual(before.scope);
     expect(view.mode).toBe("deep");
     expect(view.status).toBe("completed");
-    expect(view.tasks).toHaveLength(25);
+    expect(view.tasks).toHaveLength(24);
     expect(
       view.tasks.every(
         (task) => task.status === "succeeded" && task.attempt === 1,
       ),
     ).toBe(true);
-    expect(model.state.taskIds).toHaveLength(25);
+    expect(model.state.taskIds).toHaveLength(24);
     expect(model.state.taskIds.filter((id) => id.startsWith("data."))).toEqual([
       "data.market",
       "data.fundamentals",

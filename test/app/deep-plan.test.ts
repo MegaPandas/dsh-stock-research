@@ -32,7 +32,7 @@ describe("deep application plan", () => {
         inputTasks,
       })),
     ).toEqual(documented.tasks);
-    expect(input.definition.tasks).toHaveLength(25);
+    expect(input.definition.tasks).toHaveLength(24);
     expect(
       input.definition.tasks.find((task) => task.id === "analysis.public"),
     ).toMatchObject({
@@ -41,7 +41,7 @@ describe("deep application plan", () => {
     });
     expect(
       input.definition.tasks.filter((task) => task.executor.kind === "role"),
-    ).toHaveLength(16);
+    ).toHaveLength(15);
     expect(input.definition.tasks.map((task) => task.id)).not.toContain(
       "analysis.news",
     );
@@ -87,7 +87,7 @@ describe("deep application plan", () => {
       input.instructions?.every((item) => item.instruction.trim().length > 0),
     ).toBe(true);
     expect(input.versions.mode).toBe(DEEP_MODE_VERSION);
-    expect(DEEP_MODE_VERSION).toBe("deep/10");
+    expect(DEEP_MODE_VERSION).toBe("deep/11");
     expect(
       input.definition.tasks
         .filter(({ valuation }) => valuation !== undefined)

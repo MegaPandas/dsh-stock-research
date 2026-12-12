@@ -692,9 +692,9 @@ describe("persisted research role preparation", () => {
     );
     const { runId } = openPrepared(h, "owner", input, "open-deep");
     for (const [taskId, table] of [
-      ["analysis.business", "financial.indicators"],
-      ["analysis.geopolitics", "macro.dgs10"],
-      ["analysis.sentiment", "market.daily"],
+      ["analysis.quality", "financial.indicators"],
+      ["analysis.macro", "macro.dgs10"],
+      ["analysis.market", "market.daily"],
     ] as const) {
       const context = h.runtime.runs.dispatchForCall(
         { runId, identity: "owner" },

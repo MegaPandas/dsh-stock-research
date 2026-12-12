@@ -102,7 +102,7 @@ function setup() {
       definition: {
         scope,
         mode: "deep",
-        tasks: ["analysis.fundamentals", "analysis.business"].map(
+        tasks: ["analysis.fundamentals", "analysis.quality"].map(
           (id, index) => ({
             id,
             executor: {
@@ -209,23 +209,23 @@ describe("deterministic collection replay identity", () => {
       [h.analysis(originalFundamental.sourceRef)],
       "save-fundamentals",
     ).refs[0]!;
-    const business = h.claim("analysis.business");
-    const originalBusiness = registerCollectionSources(
+    const quality = h.claim("analysis.quality");
+    const originalQuality = registerCollectionSources(
       h.runs,
-      business,
-      readCollection(h.runs, business.runId),
+      quality,
+      readCollection(h.runs, quality.runId),
     )[0]!;
     h.artifacts.submitArtifact(
-      business,
+      quality,
       [
-        h.analysis(originalBusiness.sourceRef, {
+        h.analysis(originalQuality.sourceRef, {
           ref: fundamentalRef,
           source: originalFundamental.sourceRef,
         }),
       ],
-      "save-business",
+      "save-quality",
     );
-    expect(originalBusiness.sourceRef.evidenceId).not.toBe(
+    expect(originalQuality.sourceRef.evidenceId).not.toBe(
       originalFundamental.sourceRef.evidenceId,
     );
 
@@ -241,10 +241,10 @@ describe("deterministic collection replay identity", () => {
       [h.analysis(replayedFundamental.sourceRef)],
       "save-replayed-fundamentals",
     );
-    const replayBusiness = h.claim("analysis.business", replayRun);
+    const replayQuality = h.claim("analysis.quality", replayRun);
     expect(() =>
       h.runs.replayEvidence(
-        replayBusiness,
+        replayQuality,
         {
           dataset: "fundamentals",
           provider: "eastmoney",
@@ -258,22 +258,22 @@ describe("deterministic collection replay identity", () => {
         message: expect.stringContaining("Multiple saved evidence"),
       }),
     );
-    const replayedBusiness = registerCollectionSources(
+    const replayedQuality = registerCollectionSources(
       h.runs,
-      replayBusiness,
-      readCollection(h.runs, replayBusiness.runId),
+      replayQuality,
+      readCollection(h.runs, replayQuality.runId),
     )[0]!;
-    expect(
-      h.runs.readEvidence(replayedBusiness.sourceRef).replayedFrom,
-    ).toEqual(originalBusiness.sourceRef);
+    expect(h.runs.readEvidence(replayedQuality.sourceRef).replayedFrom).toEqual(
+      originalQuality.sourceRef,
+    );
 
     const count = h.runs.referenceContext(replayRun).evidence.length;
     const repeated = registerCollectionSources(
       h.runs,
-      replayBusiness,
-      readCollection(h.runs, replayBusiness.runId),
+      replayQuality,
+      readCollection(h.runs, replayQuality.runId),
     )[0]!;
-    expect(repeated.sourceRef).toEqual(replayedBusiness.sourceRef);
+    expect(repeated.sourceRef).toEqual(replayedQuality.sourceRef);
     expect(h.runs.referenceContext(replayRun).evidence).toHaveLength(count);
   });
 

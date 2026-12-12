@@ -118,7 +118,7 @@ describe("stock-replay command", () => {
 
   it.each([
     { mode: "quick", nodes: 15 },
-    { mode: "deep", nodes: 25 },
+    { mode: "deep", nodes: 24 },
   ] as const)(
     "replays all $mode tasks offline without changing the source run",
     async ({ mode, nodes }) => {

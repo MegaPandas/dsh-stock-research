@@ -6,12 +6,10 @@ import type {
 } from "../../contracts/workflow.js";
 import type { SourceDescription } from "../../contracts/sources.js";
 import type { QueryPolicy } from "../../contracts/query.js";
-import {
-  ANALYST_COLLECTION_NODES,
-  type QuickQuerySnapshot,
-} from "./protocol.js";
+import type { QuickQuerySnapshot } from "./protocol.js";
 import { PUBLIC_SEARCH_LIMITS } from "../public-research.js";
 import {
+  analystTask,
   captureResearchInput,
   collectionTasks,
   DIGEST_RISK_RULE,
@@ -59,26 +57,12 @@ export function createQuickInput(
 ): OpenRunInput {
   const tasks: TaskDefinition[] = [
     ...collectionTasks(),
-    ...ANALYSTS.map((id) => ({
-      ...task(
+    ...ANALYSTS.map((id) =>
+      analystTask(
         id,
-        {
-          kind: "role",
-          role: "analyst",
-          specialty: id.slice("analysis.".length),
-        },
-        ANALYST_COLLECTION_NODES[id] === undefined
-          ? []
-          : [
-              `data.${ANALYST_COLLECTION_NODES[id]}`,
-              ...(id === "analysis.fundamentals" ? ["analysis.public"] : []),
-            ],
-        ["analysis"],
+        id === "analysis.fundamentals" ? ["analysis.public"] : [],
       ),
-      ...(id === "analysis.fundamentals"
-        ? { valuation: "research" as const }
-        : {}),
-    })),
+    ),
   ];
   tasks.push(
     task(

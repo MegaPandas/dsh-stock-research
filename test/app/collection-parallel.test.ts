@@ -244,7 +244,7 @@ describe("application collection branches", () => {
       f.macro.released.resolve();
       expect((await f.h.waitForResearch(ack))?.result.kind).toBe("success");
       const final = f.h.runtime.runs.view({ runId: runId! });
-      expect(final.tasks).toHaveLength(mode === "quick" ? 15 : 25);
+      expect(final.tasks).toHaveLength(mode === "quick" ? 15 : 24);
       expect(final.tasks.every(({ status }) => status === "succeeded")).toBe(
         true,
       );
@@ -252,7 +252,13 @@ describe("application collection branches", () => {
         expect(
           input.context.reportCatalog.some(({ kind }) => kind === "collection"),
         ).toBe(false);
-        if (input.task.id.startsWith("analysis.")) {
+        if (mode === "deep" && input.task.id === "analysis.fundamentals") {
+          expect(input.context.materials).toHaveLength(2);
+          expect(input.context.reportCatalog).toEqual([]);
+        } else if (input.task.id === "analysis.industry") {
+          expect(input.context.materials).toHaveLength(1);
+          expect(input.context.dataCatalog).toEqual([]);
+        } else if (input.task.id.startsWith("analysis.")) {
           expect(input.context.materials).toEqual([]);
           expect(input.context.reportCatalog).toEqual([]);
         }

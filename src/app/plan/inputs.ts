@@ -21,6 +21,7 @@ import {
 import { COORDINATOR_PROMPT } from "../coordinator-prompt.js";
 import { captureQuickSnapshots } from "./snapshots.js";
 import {
+  ANALYST_COLLECTION_NODES,
   APPLICATION_INPUT_NAME,
   QUICK_SNAPSHOTS_INPUT,
   type QuickQuerySnapshot,
@@ -73,6 +74,28 @@ export function researchTask(
       id === "manager.decision"
         ? 3
         : 2,
+  };
+}
+
+export function analystTask(
+  id: string,
+  upstream: string[] = [],
+): TaskDefinition {
+  const node = ANALYST_COLLECTION_NODES[id];
+  return {
+    ...researchTask(
+      id,
+      {
+        kind: "role",
+        role: "analyst",
+        specialty: id.slice("analysis.".length),
+      },
+      node ? [`data.${node}`, ...upstream] : upstream,
+      ["analysis"],
+    ),
+    ...(id === "analysis.fundamentals"
+      ? { valuation: "research" as const }
+      : {}),
   };
 }
 

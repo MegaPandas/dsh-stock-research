@@ -6,12 +6,10 @@ import type {
 } from "../../contracts/workflow.js";
 import type { SourceDescription } from "../../contracts/sources.js";
 import type { QueryPolicy } from "../../contracts/query.js";
-import {
-  ANALYST_COLLECTION_NODES,
-  type QuickQuerySnapshot,
-} from "./protocol.js";
+import type { QuickQuerySnapshot } from "./protocol.js";
 import { PUBLIC_SEARCH_LIMITS } from "../public-research.js";
 import {
+  analystTask,
   captureResearchInput,
   collectionTasks,
   DIGEST_RISK_RULE,
@@ -19,14 +17,13 @@ import {
   SHARED_BRIEFS,
 } from "./inputs.js";
 
-export const DEEP_MODE_VERSION = "deep/10";
+export const DEEP_MODE_VERSION = "deep/11";
 const ANALYSTS = [
   "analysis.market",
   "analysis.fundamentals",
   "analysis.macro",
-  "analysis.business",
-  "analysis.geopolitics",
-  "analysis.sentiment",
+  "analysis.industry",
+  "analysis.quality",
   "analysis.public",
 ];
 const RISKS = ["risk.finance", "risk.valuation", "risk.events"];
@@ -52,13 +49,17 @@ export const DEEP_RESEARCH_STAGES: readonly StageDefinition[] = [
 ];
 const BRIEFS = {
   ...SHARED_BRIEFS,
-  "analysis.business":
-    "Build a business-driver model from fixed snapshots and artifacts in this run. Explain relationships among products, revenue mix, costs, scale and competitive conditions. Describe the business model, sources of advantage, growth paths and necessary conditions. Fundamentals integrates financial forecasts and valuation; public-information research supplies product and competitive events.",
-  "analysis.geopolitics":
-    "Analyze trade, policy and external economic conditions from fixed macro snapshots and artifacts in this run. Explain transmission to the company through demand, costs, FX and financing, with necessary conditions and event milestones. Macro research supplies aggregate context; public-information research supplies company product, capacity and competitive events.",
-  "analysis.sentiment":
-    "Analyze trading behavior, participation and relative strength reflected in fixed price/volume snapshots. Explain participant behavior, necessary conditions and watch signals. Market analysis supplies price structure and trends; sentiment analysis explains participant behavior behind those observations and alternative interpretations.",
-  "digest.analysis": `Combine the seven analyses' core judgments, drivers, outlooks and key disagreements. Identify specific questions affecting the debate; preserve factual periods and business definitions. ${DIGEST_RISK_RULE}`,
+  "analysis.market":
+    SHARED_BRIEFS["analysis.market"] +
+    " Cover trading participation and sentiment from the same observations.",
+  "analysis.macro":
+    SHARED_BRIEFS["analysis.macro"] +
+    " Cover trade and policy exposure through demand, costs, FX and financing.",
+  "analysis.industry":
+    "Use the fixed public report to describe industry supply, demand, products and competition. Hand off operating drivers and evidence gaps to fundamentals.",
+  "analysis.quality":
+    "Review earnings quality, cash conversion and nonrecurring items using the fixed financial statements. Hand off comparable figures and adjustments to fundamentals.",
+  "digest.analysis": `Combine the six analyses' core judgments, drivers, outlooks and key disagreements. Identify specific questions affecting the debate; preserve factual periods and business definitions. ${DIGEST_RISK_RULE}`,
   "digest.debate.1": `Combine the original analysis digest and this round's bull/bear claims. Identify each side's evidence, counterevidence and disagreements that determine the judgment. ${DIGEST_RISK_RULE}`,
   "debate.2.bull":
     "Continue the bull case from the first-round debate digest. Address existing counterevidence and bear-case invalidation conditions; identify remaining disagreements and variables determining upside. Read original reports as needed; submit your claims and responses.",
@@ -86,26 +87,17 @@ export function createDeepInput(
 ): OpenRunInput {
   const tasks: TaskDefinition[] = [
     ...collectionTasks(),
-    ...ANALYSTS.map((id) => ({
-      ...task(
-        id,
-        {
-          kind: "role",
-          role: "analyst",
-          specialty: id.slice("analysis.".length),
-        },
-        ANALYST_COLLECTION_NODES[id] === undefined
-          ? []
-          : [
-              `data.${ANALYST_COLLECTION_NODES[id]}`,
-              ...(id === "analysis.fundamentals" ? ["analysis.public"] : []),
-            ],
-        ["analysis"],
-      ),
-      ...(id === "analysis.fundamentals"
-        ? { valuation: "research" as const }
-        : {}),
-    })),
+    ...ANALYSTS.map((id) => {
+      if (id === "analysis.fundamentals")
+        return analystTask(id, [
+          "analysis.public",
+          "analysis.industry",
+          "analysis.quality",
+        ]);
+      if (id === "analysis.industry")
+        return analystTask(id, ["analysis.public"]);
+      return analystTask(id);
+    }),
   ];
   tasks.push(
     task("digest.analysis", { kind: "service", service: "digest" }, ANALYSTS, [

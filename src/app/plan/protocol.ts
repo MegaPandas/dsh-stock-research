@@ -5,11 +5,9 @@ export const ANALYST_COLLECTION_NODES: Readonly<
   Record<string, Exclude<CollectionNode, "required">>
 > = {
   "analysis.market": "market",
-  "analysis.sentiment": "market",
   "analysis.fundamentals": "fundamentals",
-  "analysis.business": "fundamentals",
+  "analysis.quality": "fundamentals",
   "analysis.macro": "macro",
-  "analysis.geopolitics": "macro",
 };
 
 export const APPLICATION_INPUT_NAME = "stock-research:application";
