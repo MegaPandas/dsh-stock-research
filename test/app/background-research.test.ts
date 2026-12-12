@@ -211,6 +211,61 @@ it.each([
   },
 );
 
+it("resumes the claimed finalizer after an evidence read failure and publishes once", async () => {
+  const model = workflowModel();
+  const h = await quickHost(model.respond);
+  cleanups.push(h.close);
+  const readFile = fs.readFileSync;
+  const fault = vi.spyOn(fs, "readFileSync").mockImplementation((...args) => {
+    const runId = model.state.runId;
+    if (
+      runId &&
+      String(args[0]).includes("/evidence/") &&
+      h.runtime.runs
+        .view({ runId })
+        .tasks.some(
+          (task) => task.taskId === "finalize" && task.status === "running",
+        )
+    )
+      throw new Error("Temporary evidence read failure");
+    return readFile(...args);
+  });
+  const handle = await start(h);
+  const failed = await settledJob(h, handle);
+  fault.mockRestore();
+  expect(failed.status, failed.detail).toBe("failed");
+  expect(failed.detail).toContain("/evidence/");
+  const runId = model.state.runId!;
+  const before = h.runtime.runs.view({ runId });
+  expect(before.tasks.find((task) => task.taskId === "finalize")).toMatchObject(
+    {
+      status: "running",
+      attempt: 1,
+      outputRefs: [],
+    },
+  );
+  const resumed = await call(h, "stock_resume_research", {
+    runId,
+    requestId: "resume-finalization",
+    input: { resolvedReasonIds: [], instructions: [] },
+  });
+  expect(resumed.isError).toBe(false);
+  const job = await settledJob(h, resumed.value as unknown as ResearchHandle);
+  expect(job.status, job.detail).toBe("completed");
+  const after = h.runtime.runs.view({ runId });
+  expect(after.status).toBe("completed");
+  const upstream = (view: RunView) =>
+    view.tasks.filter((task) => task.taskId !== "finalize");
+  expect(upstream(after)).toEqual(upstream(before));
+  const final = after.tasks.find((task) => task.taskId === "finalize")!;
+  expect(final).toMatchObject({ status: "succeeded", attempt: 1 });
+  expect(
+    final.outputRefs.map(
+      (ref) => h.runtime.runs.readArtifact(ref).content.kind,
+    ),
+  ).toEqual(["decision", "report"]);
+});
+
 it("returns a detached, idempotent handle and cancels collection through its independent owned control", async () => {
   const paused = gate<AbortSignal>();
   vi.stubGlobal(

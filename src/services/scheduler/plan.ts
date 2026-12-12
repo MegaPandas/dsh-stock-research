@@ -12,16 +12,24 @@ export function readyExecutions(
   definition: RunDefinition,
   view: RunView,
   reserved: ReadonlyMap<string, number>,
+  firstActiveScan: boolean,
 ): SchedulerExecution[] {
   const states = new Map(view.tasks.map((task) => [task.taskId, task]));
   const ready = new Set(view.readyTasks);
   const selected = new Map(reserved);
   const executions: SchedulerExecution[] = [];
   for (const task of definition.tasks) {
+    const state = states.get(task.id)!;
+    const resumeFinalize =
+      firstActiveScan &&
+      state.status === "running" &&
+      task.executor.kind === "service" &&
+      task.executor.service === "finalize";
+    const attempt = resumeFinalize ? state.attempt : state.attempt + 1;
     if (
-      states.get(task.id)!.status !== "pending" ||
-      !ready.has(task.id) ||
-      selected.get(task.id) === states.get(task.id)!.attempt + 1
+      (!resumeFinalize &&
+        (state.status !== "pending" || !ready.has(task.id))) ||
+      selected.get(task.id) === attempt
     )
       continue;
     const stage = definition.stages?.find(
@@ -53,11 +61,11 @@ export function readyExecutions(
       });
       for (const { taskId, attempt } of tasks) selected.set(taskId, attempt);
     } else {
-      const attempt = states.get(task.id)!.attempt + 1;
       executions.push({
         kind: "task",
         taskId: task.id,
         attempt,
+        ...(resumeFinalize ? { resumeFinalize: true } : {}),
         executor: task.executor,
         requestId: JSON.stringify(["scheduler", "task", task.id, attempt]),
       });

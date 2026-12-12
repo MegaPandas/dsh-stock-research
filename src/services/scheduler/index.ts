@@ -2,7 +2,11 @@ import type { RunDefinition } from "../../contracts/workflow.js";
 import { executionTasks, readyExecutions } from "./plan.js";
 import type { SchedulerExecution, SchedulerPorts } from "./types.js";
 
-export type { SchedulerExecution, SchedulerPorts } from "./types.js";
+export type {
+  ScheduledTarget,
+  SchedulerExecution,
+  SchedulerPorts,
+} from "./types.js";
 
 /** One owner per run; durable eligibility and state remain with the run service. */
 export class RunScheduler {
@@ -44,6 +48,7 @@ export class RunScheduler {
 
   async #run(): Promise<void> {
     const release = this.ports.runs.subscribe(this.runId, this.#notify);
+    let firstActiveScan = true;
     try {
       while (true) {
         await (this.#dirty
@@ -63,15 +68,18 @@ export class RunScheduler {
             );
           break;
         }
-        if (view.status === "active")
+        if (view.status === "active") {
           for (const execution of readyExecutions(
             this.#definition,
             view,
             this.#reserved,
+            firstActiveScan,
           )) {
             if (this.#closed || this.#failures.length > 0) break;
             this.#launch(execution);
           }
+          firstActiveScan = false;
+        }
       }
     } catch (cause) {
       this.#failures.push(cause);

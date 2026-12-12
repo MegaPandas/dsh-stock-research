@@ -25,6 +25,7 @@ import type {
   TaskOperation,
 } from "../../contracts/runs.js";
 import type { RunAccess } from "../../contracts/run-access.js";
+import type { ScheduledTarget } from "../../services/scheduler/index.js";
 import {
   executionStopPredicate,
   type ExecutionControl,
@@ -178,7 +179,7 @@ export class DispatchBridge implements ExecutionOwner {
   /** Recheck a planned attempt after stop barriers; start must claim synchronously. */
   async admitScheduled<Result>(
     runId: string,
-    targets: readonly AttemptTarget[],
+    targets: readonly ScheduledTarget[],
     signal: AbortSignal,
     start: () => Promise<Result>,
   ): Promise<Result | undefined> {

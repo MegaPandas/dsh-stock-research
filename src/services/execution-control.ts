@@ -1,4 +1,5 @@
 import type { RunAccess, RunReader } from "../contracts/run-access.js";
+import type { ScheduledTarget } from "./scheduler/index.js";
 import { ResearchError } from "../contracts/errors.js";
 import type {
   AttemptTarget,
@@ -114,7 +115,7 @@ export class ExecutionControl {
 
   admitScheduled<Result>(
     runId: string,
-    targets: readonly AttemptTarget[],
+    targets: readonly ScheduledTarget[],
     signal: AbortSignal,
     start: () => Promise<Result>,
   ): Promise<Result | undefined> {
@@ -126,8 +127,10 @@ export class ExecutionControl {
         const view = this.runs.view({ runId });
         if (
           view.status !== "active" ||
-          !targets.every(({ taskId, attempt }) => {
+          !targets.every(({ taskId, attempt, resumeFinalize }) => {
             const task = view.tasks.find((task) => task.taskId === taskId)!;
+            if (resumeFinalize)
+              return task.status === "running" && task.attempt === attempt;
             return (
               task.status === "pending" &&
               task.attempt + 1 === attempt &&
