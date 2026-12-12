@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -10,6 +10,35 @@ import {
   copyCompletedV4Run,
   COMPLETED_V4_RUN_ID,
 } from "../fixtures/completed-run.js";
+
+it("reads only matching manifests and propagates errors for the requested security", () => {
+  const directory = mkdtempSync(join(tmpdir(), "dsh-prior-research-"));
+  const root = new DataRoot(directory);
+  try {
+    const manifest = copyCompletedV4Run(directory);
+    const runs = createRunService(
+      new RunStore(root),
+      () => "2024-02-01T00:00:00.000Z",
+    );
+    const { scope } = runs.readRunView(COMPLETED_V4_RUN_ID);
+    expect(runs.priorResearchCandidates(scope)).toMatchObject([
+      { runId: COMPLETED_V4_RUN_ID },
+    ]);
+    writeFileSync(manifest, "unreadable");
+    expect(
+      runs.priorResearchCandidates({
+        ...scope,
+        security: { ...scope.security, id: "US:MSFT", symbol: "MSFT" },
+      }),
+    ).toEqual([]);
+    expect(() => runs.priorResearchCandidates(scope)).toThrowError(
+      expect.objectContaining({ code: "STORAGE_FAILED" }),
+    );
+  } finally {
+    root.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 it("excludes a past scope whose decision only became available after the new cutoff", () => {
   const directory = mkdtempSync(join(tmpdir(), "dsh-prior-research-"));

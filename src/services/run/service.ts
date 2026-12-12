@@ -453,20 +453,18 @@ export class RunService implements RunAccess {
   }
 
   priorResearchCandidates(scope: ResearchScope) {
-    return this.store
-      .list()
-      .filter(
-        (run) =>
-          run.scope.security.id === scope.security.id &&
-          run.status === "completed" &&
-          run.lineage === null,
+    const securityId = scope.security.id;
+    return this.store.listRunIds(securityId).flatMap((runId) => {
+      const run = this.store.read(runId);
+      if (
+        run.scope.security.id !== securityId ||
+        run.status !== "completed" ||
+        run.lineage !== null
       )
-      .map(({ runId, scope, status, completedAt }) => ({
-        runId,
-        scope,
-        status,
-        completedAt,
-      }));
+        return [];
+      const { scope, status, completedAt } = run;
+      return [{ runId, scope, status, completedAt }];
+    });
   }
 
   readRunView(runId: string): RunView {

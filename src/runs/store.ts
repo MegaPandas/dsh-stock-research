@@ -26,6 +26,10 @@ import { creationRunId, isKeyedRunId, RUN_ID as ID } from "./creation-id.js";
 
 const UUID_LENGTH = 36;
 
+function securityKey(securityId: string): string {
+  return securityId.replace(/[^A-Za-z0-9._-]/g, "_");
+}
+
 function invalid(detail: string): never {
   throw new ResearchError(
     "STORAGE_FAILED",
@@ -163,7 +167,7 @@ class FileContents implements ContentWriter {
 export class RunStore<State extends object> {
   readonly #directories = new Map<
     string,
-    { path: string; committed: boolean }
+    { path: string; security: string; committed: boolean }
   >();
 
   constructor(private readonly root: DataRoot) {
@@ -191,7 +195,10 @@ export class RunStore<State extends object> {
         if (!ID.test(runId) || !run.name.endsWith(`-${runId}`))
           invalid("run directory has no valid identifier");
         if (this.#directories.has(runId)) invalid("duplicate run identifier");
-        this.#directories.set(runId, { path, committed });
+        // Strip the mode and UUID from the right, preserving hyphenated symbols.
+        const prefix = run.name.slice(0, -UUID_LENGTH - 1);
+        const security = prefix.slice(0, prefix.lastIndexOf("-"));
+        this.#directories.set(runId, { path, security, committed });
       }
     }
   }
@@ -209,14 +216,14 @@ export class RunStore<State extends object> {
         "STORAGE_FAILED",
         `Run ${runId} already has a directory; read its manifest before retrying creation.`,
       );
-    const security = location.securityId.replace(/[^A-Za-z0-9._-]/g, "_");
+    const security = securityKey(location.securityId);
     const directory = join(
       this.root.path,
       "runs",
       location.date,
       `${security}-${location.mode}-${runId}`,
     );
-    const entry = { path: directory, committed: false };
+    const entry = { path: directory, security, committed: false };
     storageIO("Cannot create run directory.", () => {
       const parent = join(this.root.path, "runs", location.date);
       createDirectory(parent);
@@ -262,10 +269,13 @@ export class RunStore<State extends object> {
     );
   }
 
-  listRunIds(): string[] {
+  listRunIds(securityId?: string): string[] {
     this.root.assertOpen();
+    const security =
+      securityId === undefined ? undefined : securityKey(securityId);
     const result: string[] = [];
     for (const [runId, entry] of this.#directories) {
+      if (security !== undefined && entry.security !== security) continue;
       if (entry.committed || this.hasManifest(entry.path)) result.push(runId);
     }
     return result;
