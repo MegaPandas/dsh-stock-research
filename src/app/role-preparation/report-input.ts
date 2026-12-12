@@ -1,5 +1,7 @@
 import {
   agentReportSchemas,
+  PRICING_SECTIONS,
+  type AgentReportContent,
   calculatedReportSections,
   type AgentReportKind,
   type PricingForecastLocator,
@@ -22,6 +24,7 @@ export function roleReportInput(
   valuationEnabled: boolean,
   analysisSection?: "operatingForecasts" | "operatingFacts",
   reportRefs?: ReadonlyMap<string, ArtifactRef>,
+  pricing?: AgentReportContent<"pricing">,
 ): ReportDraftInput {
   const schema = agentReportSchemas[kind];
   const sections = calculatedReportSections({
@@ -32,6 +35,7 @@ export function roleReportInput(
   if (analysisSection !== "operatingForecasts")
     delete sections.operatingForecasts;
   if (analysisSection !== "operatingFacts") delete sections.operatingFacts;
+  if (pricing) for (const key of PRICING_SECTIONS) delete sections[key];
   function resolveForecast(forecast: PricingForecastLocator) {
     const artifact = reportRefs?.get(forecast.taskId);
     if (artifact === undefined)
@@ -43,6 +47,13 @@ export function roleReportInput(
   }
   return {
     sections,
+    ...(pricing && {
+      fixedContent: Object.fromEntries(
+        PRICING_SECTIONS.filter((key) => Object.hasOwn(pricing, key)).map(
+          (key) => [key, pricing[key]],
+        ),
+      ),
+    }),
     resolve(input) {
       const resolved = { ...input };
       const calculations = createValuationReader(runs, runId);

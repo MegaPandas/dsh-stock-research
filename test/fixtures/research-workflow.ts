@@ -325,23 +325,23 @@ export function workflowModel(
       }
     }
     const repairManager =
-      options.repairManager && role.task.id === "manager.decision";
+      options.repairManager && role.task.id === "manager.pricing";
     const missingManagerTarget =
-      role.task.id === "manager.decision"
+      role.task.id === "manager.pricing"
         ? options.missingManagerTarget
         : undefined;
     const calculates =
       request.tools?.some(({ name }) => name === "stock_calculate_valuation") &&
       (role.task.id === "analysis.fundamentals" ||
-        (role.task.id === "manager.decision" &&
+        (role.task.id === "manager.pricing" &&
           options.pricingMode !== "unavailable"));
     if (calculates && !calculations.has(session)) {
       if (call === 1) {
         const calculation = calculationRequest(
-          role.task.id === "manager.decision" ? "target_price" : "valuation",
+          role.task.id === "manager.pricing" ? "target_price" : "valuation",
         );
         if (
-          role.task.id === "manager.decision" &&
+          role.task.id === "manager.pricing" &&
           options.pricingMode === "sensitivity"
         )
           calculation.sensitivities.push({
@@ -471,18 +471,12 @@ export function workflowModel(
                 ],
         },
       };
-    } else if (role.task.id === "manager.decision") {
+    } else if (role.task.id === "manager.pricing") {
       report = {
-        summary: "产品组合改善支持买入判断。",
+        summary: "六个月目标定价。",
         content: {
-          thesis: ["产品组合改善带动盈利。"],
-          ...(role.context.brief && {
-            questionAnswers: role.context.brief.questions.map((question) => ({
-              question,
-              answer: "需核实渠道数据。",
-            })),
-          }),
-          thesisSources: [["analysis.fundamentals"]],
+          impliedExpectations: "基准价格对应较低盈利增长。",
+          priceDrivers: "产品组合影响未来盈利。",
           valuation: valuationRecord(
             role.scope.date,
             role.scope.security.currency,
@@ -496,14 +490,6 @@ export function workflowModel(
             method: "盈利增长情景估值。",
             assumptions: ["新产品组合改善支持目标市值。"],
           },
-          risks: [],
-          riskResponses: role.context.requiredRisks.map((risk) => ({
-            issueId: risk.issueId,
-            disposition: "unresolved",
-            reason: "人工场景明确保留尚未解决的风险。",
-          })),
-          invalidationConditions: [],
-          limitations: [],
         },
       };
       if (calculates) {
@@ -511,7 +497,7 @@ export function workflowModel(
           valuationCalculations: { calculationId: string; purpose: string }[];
         };
         (
-          report as AgentReport<"decision_draft">
+          report as AgentReport<"pricing">
         ).content.valuation!.methods[0]!.calculations[0]!.calculationId =
           context.valuationCalculations.find(
             ({ purpose }) => purpose === "valuation",
@@ -521,7 +507,7 @@ export function workflowModel(
         options.pricingMode === "conditional" ||
         options.pricingMode === "unavailable"
       ) {
-        const decision = report as AgentReport<"decision_draft">;
+        const decision = report as AgentReport<"pricing">;
         const computed = decision.content.targetPrice!;
         decision.summary = "目标价取决于待披露的渠道盈利。";
         decision.content.targetPrice = null;
@@ -536,6 +522,28 @@ export function workflowModel(
             },
           ];
       }
+    } else if (role.task.id === "manager.decision") {
+      report = {
+        summary: "产品组合改善支持买入判断。",
+        content: {
+          thesis: ["产品组合改善带动盈利。"],
+          ...(role.context.brief && {
+            questionAnswers: role.context.brief.questions.map((question) => ({
+              question,
+              answer: "需核实渠道数据。",
+            })),
+          }),
+          thesisSources: [["analysis.fundamentals"]],
+          risks: [],
+          riskResponses: role.context.requiredRisks.map((risk) => ({
+            issueId: risk.issueId,
+            disposition: "unresolved",
+            reason: "人工场景明确保留尚未解决的风险。",
+          })),
+          invalidationConditions: [],
+          limitations: [],
+        },
+      };
     } else throw new Error(`Unexpected role task ${role.task.id}`);
     if (repairManager && reportCall === 1) {
       yield* toolCall("stock_write_report", {
@@ -558,7 +566,7 @@ export function workflowModel(
         report,
         `submit-${call}`,
         request.tools.some(({ name }) => name === "stock_write_handoff"),
-        role.task.id === "manager.decision" &&
+        role.task.id === "manager.pricing" &&
           (forecastLocators.get(scopeKey)?.length ?? 0) > 0
           ? forecastLocators.get(scopeKey)
           : undefined,

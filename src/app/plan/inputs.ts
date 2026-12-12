@@ -48,8 +48,10 @@ export const SHARED_BRIEFS = {
     "Independently build a bull case from the analysis digest: supporting claims, mechanisms, counterevidence and conditions, identifying variables that determine upside. Test whether favorable factors are priced in. Explain underpriced improvements in expectations, catalysts and their effects on earnings or valuation multiples. Read original reports through the catalog for detail; submit your claims and responses.",
   "debate.1.bear":
     "Independently build a bear case from the same analysis digest: opposing claims, mechanisms and invalidation conditions, identifying variables that determine downside. Test whether adverse factors are priced in. Explain underpriced deterioration in expectations and its effects on earnings or valuation multiples, and conditions under which recovering expectations invalidate the bear case. Read original reports through the catalog for detail; submit your claims and responses.",
+  "manager.pricing":
+    "Prepare a six-month pricing proposal under context.decisionPolicy. Use saved calculations and cite the fixed operating forecasts for each priced case. Record impliedExpectations and priceDrivers. If a central price lacks support, set targetPrice=null and specify targetPriceLimitation. Put conditional cases in targetPriceScenarios. Compare priorResearch when present.",
   "manager.decision":
-    "Draft the investment decision from the risk digest, explaining business drivers, valuation, risk tradeoffs and conditions that change the judgment. For context.decisionPolicy, price only scenarios supported by a saved operating forecast and defensible pricing inputs. Set targetPrice=null with targetPriceLimitation when a central price cannot be supported. Use pricingForecasts to cite the fixed metric and period underlying each priced case. Save separately justified alternatives in targetPriceScenarios. Cite supporting report task IDs in thesisSources for each thesis. Compare priorResearch when present, attributing revisions to new evidence, model changes and market pricing separately. Test whether plausible changes cross the current price and rating boundaries. Read upstream calculations and complete any missing research-date or target-date calculations. The code determines the benchmark price, horizon and rating. Read the original fundamentals report. Carry its historical explanation, current driver and dated operating forecast into the thesis. Compare its saved research-date value with the benchmark, stating what operating or pricing assumptions could reconcile the two. Bridge that baseline to the six-month target: identify each material change in operations or market pricing, its evidence, timing and counterevidence. Preserve the original forecast when comparing with market expectations and identify any revision separately. Give a dated checkpoint and the operating outcome that would change the decision. Address every risk issueId and specify investor holding, exposure, exit and reassessment conditions. Correct reported field errors before resubmitting.",
+    "Use the reviewed pricing proposal and risk digest under context.decisionPolicy. The code determines the benchmark price, horizon and rating. Pricing fields are fixed. Cite report task IDs in thesisSources for each thesis, respond to each required risk and state investor exposure, exit and reassessment conditions. Answer the recorded research questions in order.",
   finalize:
     "Publish decision and report as a pair under the fixed business contract, preserving the validated manager draft's business content, fixed references and risk responses.",
 } as const;
@@ -85,6 +87,18 @@ export const DEBATE_STAGE: StageDefinition = {
   beforeTasks: ["digest.debate.1"],
   dispatch: "together",
 };
+
+export function pricingTask(digest: string): TaskDefinition {
+  return {
+    ...researchTask(
+      "manager.pricing",
+      { kind: "role", role: "manager", specialty: "pricing" },
+      [digest, "data.fundamentals"],
+      ["pricing"],
+    ),
+    valuation: "pricing",
+  };
+}
 
 export function debateTasks(analysts: readonly string[]): TaskDefinition[] {
   return [

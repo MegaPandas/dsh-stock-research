@@ -101,7 +101,7 @@ it("hides standard-preset tools from research requests and rejects forged delega
   expect(view.status).toBe("completed");
   expect(attemptedDelegation).toBe(true);
   expect(denial).toContain("outside this research Agent's capabilities");
-  expect(h.created).toHaveLength(8);
+  expect(h.created).toHaveLength(9);
   const researchRequests = h.adapter.requests.filter(
     (request) => request.sessionId !== h.outside.agent.id,
   );

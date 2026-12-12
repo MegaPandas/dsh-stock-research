@@ -153,13 +153,13 @@ describe("stock-deep command and resume", () => {
     expect(view.scope).toEqual(before.scope);
     expect(view.mode).toBe("deep");
     expect(view.status).toBe("completed");
-    expect(view.tasks).toHaveLength(21);
+    expect(view.tasks).toHaveLength(22);
     expect(
       view.tasks.every(
         (task) => task.status === "succeeded" && task.attempt === 1,
       ),
     ).toBe(true);
-    expect(model.state.taskIds).toHaveLength(21);
+    expect(model.state.taskIds).toHaveLength(22);
     expect(model.state.taskIds.filter((id) => id.startsWith("data."))).toEqual([
       "data.market",
       "data.fundamentals",

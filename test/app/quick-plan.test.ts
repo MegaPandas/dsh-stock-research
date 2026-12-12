@@ -37,7 +37,7 @@ describe("quick application plan", () => {
         inputTasks,
       })),
     ).toEqual(documented.tasks);
-    expect(input.definition.tasks).toHaveLength(15);
+    expect(input.definition.tasks).toHaveLength(16);
     expect(
       input.definition.tasks
         .filter(({ id }) => id.startsWith("data."))
@@ -75,7 +75,7 @@ describe("quick application plan", () => {
     });
     expect(
       input.definition.tasks.filter((task) => task.executor.kind === "role"),
-    ).toHaveLength(8);
+    ).toHaveLength(9);
     expect(input.definition.tasks.map((task) => task.id)).not.toContain(
       "analysis.news",
     );
@@ -119,13 +119,14 @@ describe("quick application plan", () => {
         ?.instruction,
     ).toContain("latest completed daily bar");
     expect(input.versions.mode).toBe(QUICK_MODE_VERSION);
-    expect(QUICK_MODE_VERSION).toBe("quick/12");
+    expect(QUICK_MODE_VERSION).toBe("quick/13");
     expect(
       input.definition.tasks
         .filter(({ valuation }) => valuation !== undefined)
         .map(({ id, valuation }) => ({ id, valuation })),
     ).toEqual([
       { id: "analysis.fundamentals", valuation: "research" },
+      { id: "manager.pricing", valuation: "pricing" },
       { id: "manager.decision", valuation: "decision" },
     ]);
     expect(

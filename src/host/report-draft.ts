@@ -40,6 +40,7 @@ export type ReportDraft<Kind extends AgentReportKind> = {
 /** Input sections are validated before resolving references into stored report sections. */
 export interface ReportDraftInput {
   sections: Record<string, JsonSchemaNode>;
+  fixedContent?: object;
   resolve(updates: Record<string, unknown>): Record<string, unknown>;
 }
 
@@ -86,6 +87,8 @@ export function createReportDraft<Kind extends AgentReportKind, Result>(
   const emptySchema = objectSchema({});
   const stored: ReportDraft<Kind> =
     seed === undefined ? { content: {} } : parseAgentReport(kind, seed);
+  if (inputContract?.fixedContent)
+    Object.assign(stored.content, inputContract.fixedContent);
   let handoff =
     handoffOptions?.seed === undefined
       ? undefined

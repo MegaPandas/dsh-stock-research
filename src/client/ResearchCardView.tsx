@@ -108,6 +108,7 @@ const stageNames: Record<string, string> = {
   "digest.plan": "计划摘要",
   risk: "风险评估",
   "digest.risk": "风险摘要",
+  "manager.pricing": "定价方案",
   "manager.decision": "投资决策",
 };
 export function ResearchCardView(props: ResearchCardViewProps) {

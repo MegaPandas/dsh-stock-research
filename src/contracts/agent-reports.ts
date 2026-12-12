@@ -398,6 +398,14 @@ const pricingOptions = {
   pricingForecasts: array(pricingForecastReference),
 };
 
+export const PRICING_SECTIONS = [
+  "valuation",
+  "targetPrice",
+  "targetPriceLimitation",
+  "targetPriceScenarios",
+  "pricingForecasts",
+] as const;
+
 export const agentReportSchemas = {
   analysis: envelope({
     ...analysisContentSchema,

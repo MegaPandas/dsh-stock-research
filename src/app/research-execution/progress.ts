@@ -18,6 +18,7 @@ function stage(taskId: string): string {
   if (taskId.startsWith("debate.")) return "多空讨论";
   if (taskId.startsWith("risk.")) return "风险评估";
   if (taskId === "manager.research") return "整理研究分歧";
+  if (taskId === "manager.pricing") return "形成定价方案";
   if (taskId === "manager.decision") return "形成决策";
   return "生成报告";
 }

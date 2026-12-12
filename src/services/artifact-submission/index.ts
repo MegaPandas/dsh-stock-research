@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { PRICING_SECTIONS } from "../../contracts/agent-reports.js";
 import type {
   AgentReportContent,
   PricingForecastReference,
@@ -244,7 +246,21 @@ export class ArtifactService {
           const fixed = new ArtifactInputs(this.runs).closure(
             context.attempt(operation.taskId, operation.attempt).inputRefs,
           );
-          validatePricingForecasts(report, fixed);
+          const pricing = fixed.find(
+            ({ content }) => content.kind === "pricing",
+          )?.content;
+          if (pricing?.kind === "pricing") {
+            for (const key of PRICING_SECTIONS)
+              if (
+                !isDeepStrictEqual(
+                  report[key],
+                  pricing.payload.report.content[key],
+                )
+              )
+                invalid(
+                  `Decision ${key} must match the fixed pricing proposal.`,
+                );
+          } else validatePricingForecasts(report, fixed);
         }
       }
     }

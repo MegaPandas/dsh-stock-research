@@ -1,3 +1,4 @@
+import { expectRoleTools } from "../fixtures/role-tools.js";
 import fs from "node:fs";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -231,7 +232,7 @@ describe("stock-quick real command boundary", () => {
     expect(h.ctx.agents.list()).toEqual([h.outside.agent]);
   });
 
-  it("completes all fifteen DAG nodes from fixed collection inputs and retains original source gaps", async () => {
+  it("completes all sixteen DAG nodes from fixed collection inputs and retains original source gaps", async () => {
     fetch.mockImplementationOnce(async () => {
       vi.setSystemTime(new Date("2024-01-03T08:00:05.000Z"));
       return marketResponse();
@@ -241,7 +242,7 @@ describe("stock-quick real command boundary", () => {
     const result = await h.executeAndWait();
     expect(result?.result.kind, result?.result.text).toBe("success");
     const view = h.runtime.runs.view({ runId: model.state.runId! });
-    expect(model.state.taskIds).toHaveLength(15);
+    expect(model.state.taskIds).toHaveLength(16);
     expect(model.state.taskIds.filter((id) => id.startsWith("data."))).toEqual([
       "data.market",
       "data.fundamentals",
@@ -279,16 +280,7 @@ describe("stock-quick real command boundary", () => {
       expect(Object.keys(input).sort()).toEqual(["context", "scope", "task"]);
       const context = input.context as Record<string, unknown>;
       expect(context.referencePrice).toEqual({ value: 192, unit: "CNY/share" });
-      expect(request.tools!.map((tool) => tool.name).sort()).toEqual([
-        "stock_calculate_valuation",
-        "stock_read_report",
-        "stock_read_report_draft",
-        "stock_read_valuation_calculation",
-        "stock_read_valuation_method",
-        "stock_submit",
-        "stock_write_handoff",
-        "stock_write_report",
-      ]);
+      expectRoleTools(request);
       for (const entry of context.reportCatalog as Record<string, unknown>[])
         expect(entry).toEqual(
           expect.objectContaining({
@@ -305,7 +297,7 @@ describe("stock-quick real command boundary", () => {
     }
     expect(
       view.tasks.filter((task) => task.status === "succeeded"),
-    ).toHaveLength(15);
+    ).toHaveLength(16);
     const report = view.tasks
       .find((task) => task.taskId === "finalize")!
       .outputRefs.map((ref) => h.runtime.runs.readArtifact(ref).content)
@@ -373,7 +365,7 @@ describe("stock-quick real command boundary", () => {
       },
     });
     expect(fetch).toHaveBeenCalledTimes(3);
-    expect(h.created).toHaveLength(8);
+    expect(h.created).toHaveLength(9);
     expect(h.ctx.agents.list()).toEqual([h.outside.agent]);
     for (const agent of h.created)
       expect(h.ctx.sessions.get(agent.id)).toBeUndefined();
@@ -388,7 +380,7 @@ describe("stock-quick real command boundary", () => {
     const view = h.runtime.runs.view({ runId: model.state.runId! });
     expect(view.status).toBe("completed");
     expect(
-      view.tasks.find((task) => task.taskId === "manager.decision"),
+      view.tasks.find((task) => task.taskId === "manager.pricing"),
     ).toMatchObject({ status: "succeeded", attempt: 1 });
     expect(view.tasks.every((task) => task.status === "succeeded")).toBe(true);
     expect(fetch).toHaveBeenCalledTimes(3);
@@ -465,13 +457,13 @@ describe("stock-quick real command boundary", () => {
       const view = h.runtime.runs.view({ runId: model.state.runId! });
       expect(view.status).toBe("completed");
       expect(
-        view.tasks.find(({ taskId }) => taskId === "manager.decision"),
+        view.tasks.find(({ taskId }) => taskId === "manager.pricing"),
       ).toMatchObject({ status: "succeeded", attempt: 1 });
       const managerRequests = h.adapter.requests.filter(
         (request) =>
           request.tools?.some(({ name }) => name === "stock_submit") &&
           initialInput<{ task: { id: string } }>(request).task.id ===
-            "manager.decision",
+            "manager.pricing",
       );
       expect(
         new Set(managerRequests.map(({ sessionId }) => sessionId)).size,
@@ -551,7 +543,7 @@ describe("stock-quick real command boundary", () => {
     const view = h.runtime.runs.view({ runId: model.state.runId! });
     expect(view.status).not.toBe("completed");
     expect(
-      view.tasks.find(({ taskId }) => taskId === "manager.decision"),
+      view.tasks.find(({ taskId }) => taskId === "manager.pricing"),
     ).toMatchObject({ status: "failed", attempt: 1, outputRefs: [] });
     expect(
       view.tasks.find(({ taskId }) => taskId === "finalize"),
@@ -890,7 +882,7 @@ describe("stock-quick real command boundary", () => {
     const view = h.runtime.runs.view({ runId: current.state.runId! });
     expect(view.runId).not.toBe(source.runId);
     expect(view.scope).toEqual(source.scope);
-    expect(view.tasks).toHaveLength(15);
+    expect(view.tasks).toHaveLength(16);
     expect(
       view.tasks.every(
         (task) => task.status === "succeeded" && task.attempt === 1,

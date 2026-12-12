@@ -410,8 +410,14 @@ describe("interactive research stage plans", () => {
     expect(interactiveDeep.definition.tasks).toEqual(deep.definition.tasks);
     expect(
       interactiveQuick.definition.stages!.map((stage) => stage.id),
-    ).toEqual(["analysis", "debate.1", "risk", "manager.decision"]);
-    expect(interactiveDeep.definition.stages).toHaveLength(5);
+    ).toEqual([
+      "analysis",
+      "debate.1",
+      "manager.pricing",
+      "risk",
+      "manager.decision",
+    ]);
+    expect(interactiveDeep.definition.stages).toHaveLength(6);
     expect(
       interactiveDeep.definition.stages!.find(
         (stage) => stage.id === "analysis",

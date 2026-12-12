@@ -37,6 +37,7 @@ export function prepareRoleReport(
     valuationMethods?: ValuationMethods;
     publicRole: boolean;
     disagreements?: string[];
+    pricing?: AgentReport<"pricing">["content"];
   },
   previous?: RoleReportSeed,
 ) {
@@ -180,6 +181,7 @@ export function prepareRoleReport(
           ? "operatingForecasts"
           : undefined,
       inputs.reportRefs,
+      inputs.pricing,
     ),
   });
   return {

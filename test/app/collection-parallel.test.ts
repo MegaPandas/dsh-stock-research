@@ -244,7 +244,7 @@ describe("application collection branches", () => {
       f.macro.released.resolve();
       expect((await f.h.waitForResearch(ack))?.result.kind).toBe("success");
       const final = f.h.runtime.runs.view({ runId: runId! });
-      expect(final.tasks).toHaveLength(mode === "quick" ? 15 : 21);
+      expect(final.tasks).toHaveLength(mode === "quick" ? 16 : 22);
       expect(final.tasks.every(({ status }) => status === "succeeded")).toBe(
         true,
       );
@@ -262,8 +262,22 @@ describe("application collection branches", () => {
           expect(input.context.materials).toEqual([]);
           expect(input.context.reportCatalog).toEqual([]);
         }
-        if (input.task.id === "manager.decision")
-          expect(input.context.materials).toHaveLength(1);
+        if (
+          input.task.id === "manager.decision" ||
+          input.task.id.startsWith("risk.")
+        ) {
+          const pricingRef = task(final, "manager.pricing").outputRefs[0]!;
+          const pricing = f.h.runtime.runs.readArtifact(pricingRef).content
+            .payload as ArtifactPayloads["pricing"];
+          expect(input.context.materials).toHaveLength(2);
+          expect(input.context.materials).toContainEqual(
+            expect.objectContaining(pricing.report),
+          );
+          const submitted = task(final, input.task.id).outputRefs[0]!;
+          expect(
+            f.h.runtime.runs.readArtifact(submitted).content.inputRefs,
+          ).toContainEqual(pricingRef);
+        }
         for (const material of input.context.materials)
           expect((material as { title: string }).title).not.toMatch(
             /^固定数据：/,

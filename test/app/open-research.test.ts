@@ -129,14 +129,14 @@ function setup(finishedAt = "2024-01-03T08:05:00.000Z") {
 it.each([
   {
     mode: "quick" as const,
-    version: "quick/12",
+    version: "quick/13",
     finishedAt: "2024-01-03T08:05:00.000Z",
     cutoff: "2024-01-03T08:05:00.000Z",
     ageMs: 3_900_000,
   },
   {
     mode: "deep" as const,
-    version: "deep/12",
+    version: "deep/13",
     finishedAt: "2024-01-03T16:10:00.000Z",
     cutoff: "2024-01-03T15:59:59.999Z",
     ageMs: 32_399_999,

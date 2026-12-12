@@ -101,19 +101,24 @@
       "inputTasks": ["digest.debate.1", "manager.research"]
     },
     {
+      "id": "manager.pricing",
+      "dependsOn": ["digest.plan", "data.fundamentals"],
+      "inputTasks": ["digest.plan", "data.fundamentals"]
+    },
+    {
       "id": "risk.finance",
-      "dependsOn": ["digest.plan"],
-      "inputTasks": ["digest.plan"]
+      "dependsOn": ["digest.plan", "manager.pricing"],
+      "inputTasks": ["digest.plan", "manager.pricing"]
     },
     {
       "id": "risk.valuation",
-      "dependsOn": ["digest.plan"],
-      "inputTasks": ["digest.plan"]
+      "dependsOn": ["digest.plan", "manager.pricing"],
+      "inputTasks": ["digest.plan", "manager.pricing"]
     },
     {
       "id": "risk.events",
-      "dependsOn": ["digest.plan"],
-      "inputTasks": ["digest.plan"]
+      "dependsOn": ["digest.plan", "manager.pricing"],
+      "inputTasks": ["digest.plan", "manager.pricing"]
     },
     {
       "id": "digest.risk",
@@ -132,8 +137,8 @@
     },
     {
       "id": "manager.decision",
-      "dependsOn": ["digest.risk", "data.fundamentals"],
-      "inputTasks": ["digest.risk", "data.fundamentals"]
+      "dependsOn": ["digest.risk", "manager.pricing"],
+      "inputTasks": ["digest.risk", "manager.pricing"]
     },
     {
       "id": "finalize",

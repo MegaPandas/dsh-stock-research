@@ -23,7 +23,20 @@ export function expectRoleTools(request: GenerateOptions): void {
     task.startsWith("debate.") ||
     task === "risk.main" ||
     task === "risk.valuation" ||
-    task === "manager.decision";
+    task === "manager.pricing";
+  if (task === "manager.decision") {
+    const writer = request.tools!.find(
+      ({ name }) => name === "stock_write_report",
+    )!;
+    for (const key of [
+      "targetPrice",
+      "valuation",
+      "targetPriceScenarios",
+      "targetPriceLimitation",
+      "pricingForecasts",
+    ])
+      expect(writer.parameters).not.toHaveProperty("properties." + key);
+  }
   if (valuation)
     expected.push(
       "stock_read_valuation_method",

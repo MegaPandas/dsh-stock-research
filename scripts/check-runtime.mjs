@@ -160,10 +160,10 @@ try {
     "@megapandas/dsh-stock-research/package.json",
   );
   assert.equal(input.versions.plugin, manifest.version);
-  assert.equal(input.versions.prompts.roles, "43");
+  assert.equal(input.versions.prompts.roles, "44");
   assert.equal(input.versions.prompts.digest, "13");
-  assert.equal(input.definition.tasks.length, 15);
-  assert.equal(input.instructions.length, 15);
+  assert.equal(input.definition.tasks.length, 16);
+  assert.equal(input.instructions.length, 16);
   const { runId } = runtime.runs.open("package-owner", input, "open");
   const dataClaim = runtime.runs.claimService(
     { runId, identity: "package-owner" },

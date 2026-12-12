@@ -1311,7 +1311,7 @@ try {
     const runtime = ctx.stockResearch;
     const view = runtime.runs.view({ runId });
     assert.equal(view.status, "completed");
-    assert.equal(view.tasks.length, 15);
+    assert.equal(view.tasks.length, 16);
     assert.ok(view.tasks.every((task) => task.status === "succeeded"));
     const manager = runtime.runs.readArtifact(
       view.tasks.find(({ taskId }) => taskId === "manager.decision")
@@ -1339,7 +1339,7 @@ try {
     if (resumeRunId === undefined)
       assert.equal(
         view.stages?.length,
-        4,
+        5,
         "Fresh quick research must review each role stage once",
       );
     if (view.stages !== undefined) {

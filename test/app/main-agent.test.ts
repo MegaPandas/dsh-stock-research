@@ -93,11 +93,11 @@ describe("research from an ordinary DSH chat", () => {
     const view = h.runtime.runs.view({ runId: model.state.runId! });
     expect(view.status).toBe("completed");
     expect(view.scope.date).toBe("2024-01-03");
-    expect(view.stageReviews).toHaveLength(4);
+    expect(view.stageReviews).toHaveLength(5);
     expect(view.stages?.every((stage) => stage.accepted)).toBe(true);
-    expect(parents).toHaveLength(8);
+    expect(parents).toHaveLength(9);
     expect(parents.every((parent) => parent === h.outside.agent.id)).toBe(true);
-    expect(h.created.filter((agent) => agent !== other.agent)).toHaveLength(8);
+    expect(h.created.filter((agent) => agent !== other.agent)).toHaveLength(9);
     expect(h.outside.agent.options).toEqual(mainOptions);
     const mainRequests = h.adapter.requests.filter(
       ({ sessionId }) => sessionId === h.outside.agent.id,
@@ -107,7 +107,7 @@ describe("research from an ordinary DSH chat", () => {
       const result = lastToolResult<Record<string, unknown>>(request);
       return result.stageId === undefined ? [] : [result];
     });
-    expect(reviewReceipts).toHaveLength(4);
+    expect(reviewReceipts).toHaveLength(5);
     for (const receipt of reviewReceipts) {
       expect(Object.keys(receipt)).toEqual(["runId", "stageId", "verdict"]);
       expect(receipt.verdict).toBe("accepted");
@@ -154,6 +154,7 @@ describe("research from an ordinary DSH chat", () => {
   it.each([
     ["analysis", "analysis.market"],
     ["debate.1", "debate.1.bull"],
+    ["manager.pricing", "manager.pricing"],
   ])(
     "delivers rejected %s feedback to the revised subagent",
     async (stageId, taskId) => {
@@ -201,13 +202,23 @@ describe("research from an ordinary DSH chat", () => {
       expect(view.tasks.find((task) => task.taskId === taskId)!.attempt).toBe(
         2,
       );
-      expect(feedback).toEqual([
-        {
+      expect(feedback).toEqual(
+        Array(stageId === "manager.pricing" ? 2 : 1).fill({
           stageId,
           feedback: "需要补充分析依据。",
           previousRefs: reviews[0]!.refs,
-        },
-      ]);
+        }),
+      );
+      if (stageId === "manager.pricing")
+        for (const id of ["risk.main", "manager.decision"]) {
+          const { inputRefs } = h.runtime.runs.readAttempt({
+            runId: view.runId,
+            taskId: id,
+            attempt: 1,
+          });
+          expect(inputRefs).toContainEqual(reviews[1]!.refs[0]);
+          expect(inputRefs).not.toContainEqual(reviews[0]!.refs[0]);
+        }
     },
   );
 

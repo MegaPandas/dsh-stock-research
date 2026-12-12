@@ -147,11 +147,17 @@ export function prepareUnifiedRole(
   const tools = reader.catalog.length === 0 ? [] : [reader.tool];
   const operating = fundamentals || claim.taskId === "analysis.quality";
   const visibleTables = operating ? operatingCollection(tables) : tables;
-  const valuation = prepareRoleValuation(
-    services,
-    context,
-    fundamentals ? visibleTables : (collection?.packets ?? []),
-  );
+  const pricing =
+    reportKind === "decision_draft"
+      ? roots.find(({ content }) => content.kind === "pricing")?.content
+      : undefined;
+  const valuation = pricing
+    ? undefined
+    : prepareRoleValuation(
+        services,
+        context,
+        fundamentals ? visibleTables : (collection?.packets ?? []),
+      );
   const details: Record<string, unknown> = { ...valuation?.details };
   if (fundamentals) {
     const publicInput = roots.find(
@@ -215,6 +221,9 @@ export function prepareUnifiedRole(
     context,
     reportKind,
     {
+      ...(pricing?.kind === "pricing" && {
+        pricing: pricing.payload.report.content,
+      }),
       ...(reportKind === "plan"
         ? {
             disagreements: roots.flatMap(({ content }) =>
@@ -267,8 +276,7 @@ export function prepareUnifiedRole(
             },
             context: {
               ...(context.brief && { brief: context.brief }),
-              ...(reportKind === "decision_draft" ||
-              reportKind === "pricing" ||
+              ...(reportKind === "pricing" ||
               reportKind === "plan" ||
               reportKind === "debate"
                 ? {

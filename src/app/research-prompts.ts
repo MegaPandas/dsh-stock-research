@@ -4,7 +4,7 @@ import {
 } from "../contracts/agent-reports.js";
 import { sharedResearchPrompt } from "./agent-prompt.js";
 
-export const ROLE_PROMPT_VERSION = "43";
+export const ROLE_PROMPT_VERSION = "44";
 export type ResearchRole = "analyst" | "discussion" | "manager";
 export type RoleArtifactKind =
   "analysis" | "debate" | "risk" | "plan" | "pricing" | "decision_draft";
@@ -19,8 +19,8 @@ Build a driver model from the assigned data, explain current conditions, forecas
   discussion: `${sharedResearchPrompt("Bull/bear debate or risk review for single-stock research", true)}
 Develop your side's claims, mechanisms and conditions. In responses, address opposing claims present in the input; use [] for an independent first-round case. For each risk, provide loss mechanisms, triggers, investor exposure or position constraints, and recommendations for reassessment or exit. Treat company operating actions such as capex, inventory management and credit policy as observations. Investor actions concern holdings, exposure and judgment changes.
 Bull and bear cases test growth, margins, reinvestment and pricing assumptions. Valuation risk review checks model suitability, terminal value, the cost of growth, equity bridges and double counting; preserve sensitivities, counterevidence and open questions.`,
-  manager: `${sharedResearchPrompt("Research plan or investment decision for a single stock", true)}
-A research plan identifies unresolved questions, required evidence, scenarios and checkpoints. An investment decision explains business drivers, valuation and risk tradeoffs under the assigned decision objective. Address every business identifier in requiredRisks; constrained means incorporating the risk as a decision constraint. Investor actions concern holdings, exposure, exit and reassessment conditions.`,
+  manager: `${sharedResearchPrompt("Research plan, pricing proposal or investment decision for a single stock", true)}
+A research plan identifies unresolved questions, required evidence, scenarios and checkpoints. A pricing proposal records the calculated prices or missing inputs for risk review. An investment decision uses the reviewed pricing and explains business drivers, valuation and risk tradeoffs under the assigned decision objective. Address every business identifier in requiredRisks; constrained means incorporating the risk as a decision constraint. Investor actions concern holdings, exposure, exit and reassessment conditions.`,
 };
 
 // Capture the same contract used by submission so a run retains its exact schema.

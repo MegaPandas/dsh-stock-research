@@ -67,9 +67,14 @@
       "inputTasks": ["digest.analysis", "debate.1.bull", "debate.1.bear"]
     },
     {
+      "id": "manager.pricing",
+      "dependsOn": ["digest.debate.1", "data.fundamentals"],
+      "inputTasks": ["digest.debate.1", "data.fundamentals"]
+    },
+    {
       "id": "risk.main",
-      "dependsOn": ["digest.debate.1"],
-      "inputTasks": ["digest.debate.1"]
+      "dependsOn": ["digest.debate.1", "manager.pricing"],
+      "inputTasks": ["digest.debate.1", "manager.pricing"]
     },
     {
       "id": "digest.risk",
@@ -78,8 +83,8 @@
     },
     {
       "id": "manager.decision",
-      "dependsOn": ["digest.risk", "data.fundamentals"],
-      "inputTasks": ["digest.risk", "data.fundamentals"]
+      "dependsOn": ["digest.risk", "manager.pricing"],
+      "inputTasks": ["digest.risk", "manager.pricing"]
     },
     {
       "id": "finalize",

@@ -12,6 +12,7 @@ import {
   analystTask,
   debateTasks,
   DEBATE_STAGE,
+  pricingTask,
   captureResearchInput,
   collectionTasks,
   DIGEST_RISK_RULE,
@@ -19,7 +20,7 @@ import {
   SHARED_BRIEFS,
 } from "./inputs.js";
 
-export const DEEP_MODE_VERSION = "deep/12";
+export const DEEP_MODE_VERSION = "deep/13";
 const ANALYSTS = [
   "analysis.market",
   "analysis.fundamentals",
@@ -36,6 +37,11 @@ export const DEEP_RESEARCH_STAGES: readonly StageDefinition[] = [
     id: "manager.research",
     taskIds: ["manager.research"],
     beforeTasks: ["digest.plan"],
+  },
+  {
+    id: "manager.pricing",
+    taskIds: ["manager.pricing"],
+    beforeTasks: [...RISKS],
   },
   { id: "risk", taskIds: [...RISKS], beforeTasks: ["digest.risk"] },
   {
@@ -62,11 +68,11 @@ const BRIEFS = {
   "digest.plan":
     "Hand off the research manager's conclusions and outstanding checks.",
   "risk.finance":
-    "Review financial quality, solvency and liquidity risks against the fixed plan. Provide loss mechanisms, triggers, investor exposure or position constraints, and recommendations for reassessment or exit. Treat company capex, inventory and credit actions as observations. Read original reports as needed.",
+    "Review financial quality, solvency and liquidity risks against the fixed pricing proposal and plan. Provide loss mechanisms, triggers, investor exposure or position constraints, and recommendations for reassessment or exit. Treat company capex, inventory and credit actions as observations. Read original reports as needed.",
   "risk.valuation":
-    "Review valuation assumptions, price bases and drawdown scenarios against the fixed plan. Provide risk impact, triggers, investor portfolio-exposure constraints, and recommendations for reassessment or exit. Read original reports as needed.",
+    "Review valuation assumptions, price bases and drawdown scenarios against the fixed pricing proposal and plan. Provide risk impact, triggers, investor portfolio-exposure constraints, and recommendations for reassessment or exit. Read original reports as needed.",
   "risk.events":
-    "Review event, policy, timeline and trading-execution risks against the fixed plan. Provide event milestones, loss mechanisms, triggers, and recommendations for investor monitoring, exposure changes or exit. Read original reports as needed.",
+    "Review event, policy, timeline and trading-execution risks against the fixed pricing proposal and plan. Provide event milestones, loss mechanisms, triggers, and recommendations for investor monitoring, exposure changes or exit. Read original reports as needed.",
   "digest.risk": `Combine the plan digest and three risk reviews to identify risks and open questions affecting the decision. Summarize each risk's key impact, trigger or action constraint in one entry; retain full detail in the original report. Supply fixed inputs for the portfolio manager's itemized responses. ${DIGEST_RISK_RULE}`,
 } as const;
 
@@ -105,13 +111,14 @@ export function createDeepInput(
       ["digest.debate.1", "manager.research"],
       ["digest"],
     ),
+    pricingTask("digest.plan"),
   );
   for (const id of RISKS)
     tasks.push(
       task(
         id,
         { kind: "role", role: "discussion", specialty: id },
-        ["digest.plan"],
+        ["digest.plan", "manager.pricing"],
         ["risk"],
       ),
     );
@@ -126,7 +133,7 @@ export function createDeepInput(
       ...task(
         "manager.decision",
         { kind: "role", role: "manager", specialty: "decision" },
-        ["digest.risk", "data.fundamentals"],
+        ["digest.risk", "manager.pricing"],
         ["decision_draft"],
       ),
       valuation: "decision",

@@ -762,7 +762,7 @@ describe("persisted research role preparation", () => {
     ];
     snapshot.packets.push(packet, history);
     const decision = h.input.definition.tasks.find(
-      ({ id }) => id === "manager.decision",
+      ({ id }) => id === "manager.pricing",
     )!;
     decision.dependsOn = ["data.fundamentals"];
     decision.inputTasks = ["data.fundamentals"];
