@@ -1,4 +1,8 @@
 import type {
+  AgentReportContent,
+  PricingForecastReference,
+} from "../../contracts/agent-reports.js";
+import type {
   ArtifactCommitInput,
   ArtifactVersion,
   DecisionDraftValidation,
@@ -51,6 +55,49 @@ import {
 function invalid(detail: string): never {
   throw new ResearchError("INVALID_ARTIFACT", detail);
 }
+
+function validatePricingForecasts(
+  report: AgentReportContent<"decision_draft">,
+  fixed: readonly ResearchArtifactVersion[],
+) {
+  const available = fixedOperatingForecasts(fixed);
+  function check(path: string, references: PricingForecastReference[] = []) {
+    if (available.length > 0 && references.length === 0)
+      throw new ResearchError(
+        "INVALID_INPUT",
+        `${path}: cite at least one fixed operating forecast when pricing.`,
+      );
+    for (const reference of references)
+      if (
+        !available.some(
+          ({ locator, artifact }) =>
+            artifactKey(artifact) === artifactKey(reference.artifact) &&
+            locator.taskId === reference.taskId &&
+            locator.table === reference.table &&
+            locator.field === reference.field &&
+            locator.periodStart === reference.periodStart &&
+            locator.periodEnd === reference.periodEnd,
+        )
+      )
+        throw new ResearchError(
+          "INVALID_INPUT",
+          `${path}: each citation must match a forecast in the fixed fundamentals report.`,
+        );
+  }
+  if (report.targetPrice !== null)
+    check("pricingForecasts", report.pricingForecasts);
+  else if (report.pricingForecasts?.length)
+    throw new ResearchError(
+      "INVALID_INPUT",
+      "pricingForecasts: place conditional citations inside targetPriceScenarios when targetPrice is null.",
+    );
+  for (const [index, scenario] of (report.targetPriceScenarios ?? []).entries())
+    check(
+      `targetPriceScenarios[${index}].pricingForecasts`,
+      scenario.pricingForecasts,
+    );
+}
+
 export class ArtifactNumberError extends ResearchError {
   constructor(readonly checks: NumberCheck[]) {
     super(
@@ -174,34 +221,7 @@ export class ArtifactService {
           const fixed = new ArtifactInputs(this.runs).closure(
             context.attempt(operation.taskId, operation.attempt).inputRefs,
           );
-          const available = fixedOperatingForecasts(fixed);
-          const references = report.pricingForecasts ?? [];
-          if (
-            available.length > 0 &&
-            (report.targetPrice !== null ||
-              (report.targetPriceScenarios?.length ?? 0) > 0) &&
-            references.length === 0
-          )
-            throw new ResearchError(
-              "INVALID_INPUT",
-              "pricingForecasts: cite at least one fixed operating forecast when pricing.",
-            );
-          for (const reference of references)
-            if (
-              !available.some(
-                ({ locator, artifact }) =>
-                  artifactKey(artifact) === artifactKey(reference.artifact) &&
-                  locator.taskId === reference.taskId &&
-                  locator.table === reference.table &&
-                  locator.field === reference.field &&
-                  locator.periodStart === reference.periodStart &&
-                  locator.periodEnd === reference.periodEnd,
-              )
-            )
-              throw new ResearchError(
-                "INVALID_INPUT",
-                "pricingForecasts: each citation must match a forecast in the fixed fundamentals report.",
-              );
+          validatePricingForecasts(report, fixed);
         }
       }
     }

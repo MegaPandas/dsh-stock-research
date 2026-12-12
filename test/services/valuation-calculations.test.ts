@@ -1907,7 +1907,16 @@ it.each(["different-value", "missing-calculation"] as const)(
       undefined,
       new Map([[locator.taskId, fundamentals]]),
     );
-    const resolved = draftInput.resolve({ pricingForecasts: [locator] });
+    const resolved = draftInput.resolve({
+      pricingForecasts: [locator],
+      targetPriceScenarios: ["Higher demand", "Higher margins"].map(
+        (condition) => ({
+          condition,
+          calculationId: target.calculationId,
+          pricingForecasts: [locator],
+        }),
+      ),
+    });
     expect(resolved.pricingForecasts).toEqual([
       { ...locator, artifact: fundamentals },
     ]);
@@ -1917,6 +1926,9 @@ it.each(["different-value", "missing-calculation"] as const)(
         thesis: ["Synthetic thesis"],
         pricingForecasts: resolved.pricingForecasts as NonNullable<
           AgentReport<"decision_draft">["content"]["pricingForecasts"]
+        >,
+        targetPriceScenarios: resolved.targetPriceScenarios as NonNullable<
+          AgentReport<"decision_draft">["content"]["targetPriceScenarios"]
         >,
         targetPrice: materializeTargetPrice(
           createValuationReader(f.runs, operation.runId),
@@ -1994,6 +2006,26 @@ it.each(["different-value", "missing-calculation"] as const)(
         "missing-forecast",
       ),
     ).toThrow(/cite at least one fixed operating forecast/);
+    const conditional = structuredClone(artifact);
+    const second = (conditional.payload.report as AgentReport<"decision_draft">)
+      .content.targetPriceScenarios![1]!;
+    second.pricingForecasts![0]!.artifact = {
+      ...fundamentals,
+      revision: fundamentals.revision + 1,
+    };
+    expect(() =>
+      service.validateArtifact(operation, [conditional], "wrong-version"),
+    ).toThrow(
+      /targetPriceScenarios\[1\].pricingForecasts: each citation must match/,
+    );
+    delete second.pricingForecasts;
+    expect(() =>
+      service.validateArtifact(
+        operation,
+        [conditional],
+        "missing-scenario-citation",
+      ),
+    ).toThrow(/targetPriceScenarios\[1\].pricingForecasts: cite at least one/);
     const forged = structuredClone(artifact);
     const targetClaim = forged.claims.find(
       ({ id }) => id === "decision.target",

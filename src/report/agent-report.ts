@@ -2,6 +2,7 @@ import type {
   AgentReport,
   AgentReportContent,
   AgentReportKind,
+  PricingForecastReference,
 } from "../contracts/agent-reports.js";
 import { forecastPeriodText, inline, valueText } from "./render.js";
 import { renderValuation } from "./valuation.js";
@@ -158,23 +159,25 @@ const renderers: {
     ];
   },
   decision_draft({ content }) {
+    const citation = (ref: PricingForecastReference) =>
+      `${inline(ref.table)} · ${inline(ref.field)} · ${forecastPeriodText(ref)} · 基本面报告版本 ${ref.artifact.revision}`;
     const pricing = [
       ...(content.targetPriceLimitation === undefined
         ? []
         : [content.targetPriceLimitation]),
       ...(content.targetPriceScenarios ?? []).map(
-        ({ condition, targetPrice }) =>
-          `${inline(condition)} · ${valueText(targetPrice.value, `${targetPrice.currency}/share`)} · ${inline(targetPrice.method)}`,
+        ({ condition, targetPrice, pricingForecasts = [] }) =>
+          [
+            `${inline(condition)} · ${valueText(targetPrice.value, `${targetPrice.currency}/share`)} · ${inline(targetPrice.method)}`,
+            ...pricingForecasts.map(citation),
+          ].join(" · "),
       ),
     ];
     return [
       ...list("投资逻辑", content.thesis),
       ...list(
         "定价引用的经营预测",
-        (content.pricingForecasts ?? []).map(
-          (ref) =>
-            `${inline(ref.table)} · ${inline(ref.field)} · ${forecastPeriodText(ref)} · 基本面报告版本 ${ref.artifact.revision}`,
-        ),
+        (content.pricingForecasts ?? []).map(citation),
       ),
       ...list("定价情景", pricing),
       ...renderValuation(content.valuation),

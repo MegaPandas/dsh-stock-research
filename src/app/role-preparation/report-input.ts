@@ -32,6 +32,15 @@ export function roleReportInput(
   if (analysisSection !== "operatingForecasts")
     delete sections.operatingForecasts;
   if (analysisSection !== "operatingFacts") delete sections.operatingFacts;
+  function resolveForecast(forecast: PricingForecastLocator) {
+    const artifact = reportRefs?.get(forecast.taskId);
+    if (artifact === undefined)
+      throw new ResearchError(
+        "INVALID_INPUT",
+        `pricingForecasts: ${forecast.taskId} is not a fixed input report.`,
+      );
+    return { ...forecast, artifact };
+  }
   return {
     sections,
     resolve(input) {
@@ -52,23 +61,19 @@ export function roleReportInput(
           input.targetPriceScenarios as {
             calculationId: string;
             condition: string;
+            pricingForecasts?: PricingForecastLocator[];
           }[]
-        ).map(({ calculationId, condition }) => ({
+        ).map(({ calculationId, condition, pricingForecasts }) => ({
           condition,
           targetPrice: materializeTargetPrice(calculations, calculationId),
+          ...(pricingForecasts === undefined
+            ? {}
+            : { pricingForecasts: pricingForecasts.map(resolveForecast) }),
         }));
       if (input.pricingForecasts !== undefined)
         resolved.pricingForecasts = (
           input.pricingForecasts as PricingForecastLocator[]
-        ).map((forecast) => {
-          const artifact = reportRefs?.get(forecast.taskId);
-          if (artifact === undefined)
-            throw new ResearchError(
-              "INVALID_INPUT",
-              `pricingForecasts: ${forecast.taskId} is not a fixed input report.`,
-            );
-          return { ...forecast, artifact };
-        });
+        ).map(resolveForecast);
       return resolved;
     },
   };

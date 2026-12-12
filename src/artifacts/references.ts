@@ -108,9 +108,14 @@ export function artifactReferences(content: ResearchArtifactInput): {
     );
   }
   function proposal(item: DecisionProposal, draft?: ArtifactRef): void {
-    if (item.report !== undefined && "pricingForecasts" in item.report.content)
-      for (const { artifact } of item.report.content.pricingForecasts ?? [])
+    const report = item.report?.content;
+    if (report !== undefined && !("rating" in report)) {
+      for (const { artifact } of report.pricingForecasts ?? [])
         refs.artifacts.push(artifact);
+      for (const scenario of report.targetPriceScenarios ?? [])
+        for (const { artifact } of scenario.pricingForecasts ?? [])
+          refs.artifacts.push(artifact);
+    }
     for (const thesis of item.thesis) statement(thesis, draft);
     statement(
       {

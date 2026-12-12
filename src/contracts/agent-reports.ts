@@ -277,17 +277,30 @@ export function calculatedReportSections<
     );
   if (properties.targetPriceScenarios !== undefined)
     properties.targetPriceScenarios = array(
-      object({
-        calculationId: text(
-          "ID of the saved target-date calculation for this scenario.",
-        ),
-        condition: text(
-          "Specific observable condition under which this pricing scenario applies.",
-        ),
-      }),
+      withOptional(
+        {
+          calculationId: text(
+            "ID of the saved target-date calculation for this scenario.",
+          ),
+          condition: text(
+            "Specific observable condition under which this pricing scenario applies.",
+          ),
+        },
+        {
+          pricingForecasts: {
+            ...array(pricingForecastLocator),
+            description:
+              "Cite the fixed forecasts used in this scenario when available. Copy their locators from context.availablePricingForecasts.",
+          },
+        },
+      ),
     );
   if (properties.pricingForecasts !== undefined)
-    properties.pricingForecasts = array(pricingForecastLocator);
+    properties.pricingForecasts = {
+      ...array(pricingForecastLocator),
+      description:
+        "Cite fixed forecasts for the central targetPrice only. Omit when targetPrice is null. Put conditional citations inside each scenario.",
+    };
   return properties;
 }
 
@@ -472,12 +485,15 @@ export const agentReportSchemas = {
           ),
         ),
         targetPriceScenarios: array(
-          object({
-            condition: text(
-              "Specific observable condition under which this pricing scenario applies.",
-            ),
-            targetPrice: targetPriceRecordSchema,
-          }),
+          withOptional(
+            {
+              condition: text(
+                "Specific observable condition under which this pricing scenario applies.",
+              ),
+              targetPrice: targetPriceRecordSchema,
+            },
+            { pricingForecasts: array(pricingForecastReference) },
+          ),
         ),
         targetPriceLimitation: text(
           "When targetPrice is null, identify the missing input or unsupported assumption and the specific observation that would allow pricing.",

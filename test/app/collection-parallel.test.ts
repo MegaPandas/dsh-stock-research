@@ -90,7 +90,13 @@ function response(url: URL) {
   }
   throw new Error(`Unexpected collection test URL ${url.href}`);
 }
-async function setup(options: { financials?: boolean; late?: boolean } = {}) {
+async function setup(
+  options: {
+    financials?: boolean;
+    late?: boolean;
+    pricingMode?: "conditional";
+  } = {},
+) {
   const macro = gate<AbortSignal>();
   let held = false;
   let activeFetch = 0;
@@ -119,7 +125,7 @@ async function setup(options: { financials?: boolean; late?: boolean } = {}) {
     }
   });
   vi.stubGlobal("fetch", fetch);
-  const model = workflowModel();
+  const model = workflowModel(options);
   const roles: RoleInput[] = [];
   const marketStarted = deferred<RoleInput>();
   const seen = new Set<string>();
@@ -428,6 +434,41 @@ describe("application collection branches", () => {
     expect(evidenceTimes(after.runId)).toEqual(originalTimes);
     expect(f.h.runtime.runs.view({ runId: before.runId })).toEqual(before);
     expect(f.fetch).toHaveBeenCalledTimes(calls);
+  });
+
+  it("publishes a conditional price with its own fixed forecast when there is no central price", async () => {
+    const f = await setup({ financials: true, pricingMode: "conditional" });
+    f.macro.released.resolve();
+    const outcome = await f.h.executeAndWait();
+    expect(outcome?.result.kind, outcome?.result.text).toBe("success");
+    const view = f.h.runtime.runs.view({ runId: f.model.state.runId! });
+    const contents = task(view, "finalize").outputRefs.map(
+      (ref) => f.h.runtime.runs.readArtifact(ref).content,
+    );
+    const fundamentals = task(view, "analysis.fundamentals").outputRefs[0]!;
+    expect(
+      contents.find(({ kind }) => kind === "decision")!.payload,
+    ).toMatchObject({
+      report: {
+        content: {
+          targetPrice: null,
+          targetPriceScenarios: [
+            {
+              pricingForecasts: [
+                {
+                  artifact: fundamentals,
+                  field: "TOTALOPERATEREVE",
+                  periodEnd: "2025-09-30",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(contents.find(({ kind }) => kind === "report")!.body).toMatch(
+      /毛利率达到25%.*TOTALOPERATEREVE.*2025-09-30.*基本面报告版本/,
+    );
   });
 
   it("freezes late node snapshots without moving the observation cutoff or verifying historical versions", async () => {

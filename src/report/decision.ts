@@ -1,5 +1,8 @@
 import type { DecisionResult, Rating } from "../contracts/artifact-payloads.js";
-import type { ValuationRecord } from "../contracts/agent-reports.js";
+import type {
+  PricingForecastReference,
+  ValuationRecord,
+} from "../contracts/agent-reports.js";
 import type { ArtifactVersion, NumericClaim } from "../contracts/artifacts.js";
 import type { ArtifactRef, ISOTime } from "../contracts/data.js";
 import {
@@ -45,6 +48,10 @@ function priceDirection(base: number, value: number): string {
   return value > base ? "上涨" : value < base ? "下跌" : "持平";
 }
 
+function pricingCitation(ref: PricingForecastReference) {
+  return `定价引用 ${inline(ref.table)} 的 ${inline(ref.field)}，预测期${ref.periodStart === undefined ? "截至" : "为"} ${forecastPeriodText(ref)}。[基本面报告版本 ${ref.artifact.revision}](${artifactPath(ref.artifact)})`;
+}
+
 function pricingScenarios(
   result: DecisionResult,
   base: NumericClaim | null,
@@ -67,11 +74,7 @@ function pricingScenarios(
     if (base === null) return formatted;
     return `${formatted}（${priceDirection(base.value, value)}，${RATINGS[priceRating(base.value, value)!]}）`;
   };
-  const lines: string[] = [];
-  for (const ref of content.pricingForecasts ?? [])
-    lines.push(
-      `定价引用 ${inline(ref.table)} 的 ${inline(ref.field)}，预测期${ref.periodStart === undefined ? "截至" : "为"} ${forecastPeriodText(ref)}。[基本面报告版本 ${ref.artifact.revision}](${artifactPath(ref.artifact)})`,
-    );
+  const lines = (content.pricingForecasts ?? []).map(pricingCitation);
   if (content.targetPriceLimitation !== undefined && target === null)
     lines.push(`目标价依据不足。 ${content.targetPriceLimitation}`);
   if (base !== null && prices.length > 1) {
@@ -117,9 +120,11 @@ function pricingScenarios(
           ({ label, path, value, basis, perShareValue }) =>
             `- ${inline(label)}（${inline(path)} = ${formatNumber(value)}） · ${price(perShareValue)}。 ${inline(basis)}`,
         ),
-        ...scenarios.map(
-          ({ condition, targetPrice }) =>
+        ...scenarios.map(({ condition, targetPrice, pricingForecasts = [] }) =>
+          [
             `- ${inline(condition)} · ${price(targetPrice.value)} · ${inline(targetPrice.method)}。`,
+            ...pricingForecasts.map(pricingCitation),
+          ].join(" "),
         ),
       ],
     );

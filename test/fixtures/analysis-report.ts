@@ -168,7 +168,11 @@ export async function* reportSubmission(
         name: "stock_write_report",
         arguments: {
           summary: report.summary,
-          ...(pricingForecasts === undefined ? {} : { pricingForecasts }),
+          ...(pricingForecasts === undefined ||
+          !("targetPrice" in report.content) ||
+          report.content.targetPrice === null
+            ? {}
+            : { pricingForecasts }),
           ...Object.fromEntries(
             Object.entries(report.content).map(([section, value]) => [
               section,
@@ -191,6 +195,9 @@ export async function* reportSubmission(
                       ).map(({ condition, targetPrice }) => ({
                         condition,
                         calculationId: targetPrice.calculationId,
+                        ...(pricingForecasts === undefined
+                          ? {}
+                          : { pricingForecasts }),
                       }))
                     : value,
             ]),
