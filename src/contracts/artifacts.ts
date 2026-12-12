@@ -6,6 +6,7 @@ export const ARTIFACT_KINDS = [
   "debate",
   "risk",
   "plan",
+  "pricing",
   "digest",
   "decision_draft",
   "decision",

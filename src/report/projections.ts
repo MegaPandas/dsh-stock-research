@@ -22,8 +22,14 @@ export function renderRunProjections(
       kind === "decision"
         ? `${JSON.stringify(artifact.content.payload, null, 2)}\n`
         : renderArtifact(artifact.content);
-    if (kind === "analysis" || kind === "debate" || kind === "risk") {
-      const directory = kind === "analysis" ? "reports" : "debate";
+    if (
+      kind === "analysis" ||
+      kind === "pricing" ||
+      kind === "debate" ||
+      kind === "risk"
+    ) {
+      const directory =
+        kind === "analysis" || kind === "pricing" ? "reports" : "debate";
       const key = `${directory}/${artifact.taskId}`;
       const existing = named.get(key);
       named.set(key, {

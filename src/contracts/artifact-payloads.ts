@@ -166,6 +166,7 @@ export type ArtifactPayloads = {
   debate: DebatePayload | DebateNotePayload | DebateAgentPayload;
   risk: RiskPayload;
   plan: PlanPayload;
+  pricing: { report: AgentReport<"pricing">; stageHandoff?: StageHandoff };
   digest: DigestPayload;
   decision_draft: DecisionProposal;
   decision: DecisionResult;

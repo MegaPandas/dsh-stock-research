@@ -72,7 +72,14 @@ export function prepareUnifiedRole(
   const kind = definition.outputKinds[0];
   if (
     definition.outputKinds.length !== 1 ||
-    !["analysis", "debate", "risk", "plan", "decision_draft"].includes(kind!)
+    ![
+      "analysis",
+      "debate",
+      "risk",
+      "plan",
+      "pricing",
+      "decision_draft",
+    ].includes(kind!)
   )
     throw new ResearchError(
       "INVALID_INPUT",
@@ -261,6 +268,7 @@ export function prepareUnifiedRole(
             context: {
               ...(context.brief && { brief: context.brief }),
               ...(reportKind === "decision_draft" ||
+              reportKind === "pricing" ||
               reportKind === "plan" ||
               reportKind === "debate"
                 ? {
@@ -305,7 +313,7 @@ export function prepareUnifiedRole(
                 price === null
                   ? null
                   : { value: price.claim.value, unit: price.claim.unit },
-              ...(reportKind === "decision_draft"
+              ...(reportKind === "pricing" || reportKind === "decision_draft"
                 ? {
                     decisionPolicy: decisionPolicy(scope.date),
                     priorResearch: readPriorResearch(

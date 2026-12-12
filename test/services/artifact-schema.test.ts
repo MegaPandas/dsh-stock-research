@@ -75,6 +75,18 @@ function payloads(): Pick<ArtifactPayloads, BusinessArtifactKind> {
       unresolved: ["需求增速"],
     },
     risk: { issues: [issue] },
+    pricing: {
+      report: {
+        summary: "定价依据",
+        content: {
+          valuation: null,
+          targetPrice: null,
+          impliedExpectations: "无基准价",
+          priceDrivers: "缺少依据",
+          targetPriceLimitation: "缺少数据",
+        },
+      },
+    },
     plan: {
       thesis: [statement],
       questions: ["需求能否持续"],
@@ -161,6 +173,7 @@ describe("parseArtifactInput payload boundary", () => {
     "debate",
     "risk",
     "plan",
+    "pricing",
     "digest",
     "decision_draft",
     "decision",

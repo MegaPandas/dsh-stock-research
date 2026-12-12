@@ -6,7 +6,7 @@ import type { RunDefinition, TaskDefinition } from "../contracts/workflow.js";
 const ROLE_OUTPUTS = {
   analyst: ["analysis"],
   discussion: ["debate", "risk"],
-  manager: ["plan", "decision_draft"],
+  manager: ["plan", "pricing", "decision_draft"],
 } as const satisfies Record<string, readonly ArtifactKind[]>;
 const SERVICE_OUTPUTS = {
   collection: ["collection"],
@@ -46,7 +46,11 @@ function checkOutputs(task: TaskDefinition): void {
     invalid(task.id, "finalize must publish both decision and report.");
   if (task.valuation !== undefined) {
     const requiredKind =
-      task.valuation === "research" ? "analysis" : "decision_draft";
+      task.valuation === "research"
+        ? "analysis"
+        : task.valuation === "pricing"
+          ? "pricing"
+          : "decision_draft";
     if (executor.kind !== "role" || !outputs.has(requiredKind))
       invalid(
         task.id,

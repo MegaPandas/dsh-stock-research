@@ -4,10 +4,10 @@ import {
 } from "../contracts/agent-reports.js";
 import { sharedResearchPrompt } from "./agent-prompt.js";
 
-export const ROLE_PROMPT_VERSION = "42";
+export const ROLE_PROMPT_VERSION = "43";
 export type ResearchRole = "analyst" | "discussion" | "manager";
 export type RoleArtifactKind =
-  "analysis" | "debate" | "risk" | "plan" | "decision_draft";
+  "analysis" | "debate" | "risk" | "plan" | "pricing" | "decision_draft";
 
 export const CALCULATION_RULES = `Choose models by business, development stage, market and available data. context.valuationMethods lists method IDs; read selection guidance with stock_read_valuation_method({methodId:null}), then read the chosen method's formulas, conventions and calculationInputSchema by methodId before calculating. Follow those conventions and tool schemas for units, dates, inputs and report fields. context.financialMetrics supplies derived observations; retain its base amountUnit and sharesUnit. Develop forecasts from evidence, distinguish observed, normalized and assumed inputs, and explain their basis and sensitivities. Keep missing observations distinct from uncertain forecasts; select another applicable model when essential inputs are unavailable.
 Justify research-date intrinsic value and target-date market pricing separately. For target-date pricing, use the saved operating forecast as the starting point for testing price-implied expectations, catalysts and counterevidence. Distinguish sourced consensus, price-implied expectations and your assumptions. For forward multiples, state the forecast period, target multiple, peer sample and pricing basis. A historical median or lower DCF result does not determine the target price. Explain earnings and multiple changes separately to avoid double counting; state conditions for improving and worsening expectations.
@@ -26,24 +26,31 @@ A research plan identifies unresolved questions, required evidence, scenarios an
 // Capture the same contract used by submission so a run retains its exact schema.
 export const ARTIFACT_GUIDES: Record<RoleArtifactKind, string> =
   Object.fromEntries(
-    (["analysis", "debate", "risk", "plan", "decision_draft"] as const).map(
-      (kind) => {
-        const schema = agentReportSchemas[kind];
-        return [
-          kind,
-          JSON.stringify({
-            ...schema,
-            properties: {
-              ...schema.properties,
-              content: {
-                ...schema.properties.content,
-                properties: calculatedReportSections(
-                  schema.properties.content.properties,
-                ),
-              },
+    (
+      [
+        "analysis",
+        "debate",
+        "risk",
+        "plan",
+        "pricing",
+        "decision_draft",
+      ] as const
+    ).map((kind) => {
+      const schema = agentReportSchemas[kind];
+      return [
+        kind,
+        JSON.stringify({
+          ...schema,
+          properties: {
+            ...schema.properties,
+            content: {
+              ...schema.properties.content,
+              properties: calculatedReportSections(
+                schema.properties.content.properties,
+              ),
             },
-          }),
-        ];
-      },
-    ),
+          },
+        }),
+      ];
+    }),
   ) as Record<RoleArtifactKind, string>;

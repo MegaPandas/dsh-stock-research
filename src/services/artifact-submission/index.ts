@@ -57,7 +57,7 @@ function invalid(detail: string): never {
 }
 
 function validatePricingForecasts(
-  report: AgentReportContent<"decision_draft">,
+  report: AgentReportContent<"decision_draft" | "pricing">,
   fixed: readonly ResearchArtifactVersion[],
 ) {
   const available = fixedOperatingForecasts(fixed);
@@ -192,6 +192,19 @@ export class ArtifactService {
         invalid(
           "This task requires a report referencing saved valuation calculation results.",
         );
+      if (content.kind === "pricing") {
+        validateCalculatedReport(
+          calculations,
+          content.payload.report,
+          "pricing",
+        );
+        validatePricingForecasts(
+          content.payload.report.content,
+          new ArtifactInputs(this.runs).closure(
+            context.attempt(operation.taskId, operation.attempt).inputRefs,
+          ),
+        );
+      }
       if (content.kind === "analysis" && "report" in content.payload)
         validateCalculatedReport(
           calculations,

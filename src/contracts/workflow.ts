@@ -22,7 +22,7 @@ export interface TaskDefinition {
   inputTasks: string[];
   outputKinds: ArtifactKind[];
   dataRequirements: DataRequirement[];
-  valuation?: "research" | "decision";
+  valuation?: "research" | "pricing" | "decision";
   instructionVersion: number;
 }
 

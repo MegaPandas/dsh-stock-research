@@ -1,3 +1,4 @@
+import type { AgentReportContent } from "../contracts/agent-reports.js";
 import type {
   DecisionProposal,
   DecisionResult,
@@ -107,15 +108,16 @@ export function artifactReferences(content: ResearchArtifactInput): {
       ),
     );
   }
-  function proposal(item: DecisionProposal, draft?: ArtifactRef): void {
-    const report = item.report?.content;
-    if (report !== undefined && !("rating" in report)) {
-      for (const { artifact } of report.pricingForecasts ?? [])
+  function pricing(report: AgentReportContent<"pricing" | "decision_draft">) {
+    for (const { artifact } of report.pricingForecasts ?? [])
+      refs.artifacts.push(artifact);
+    for (const scenario of report.targetPriceScenarios ?? [])
+      for (const { artifact } of scenario.pricingForecasts ?? [])
         refs.artifacts.push(artifact);
-      for (const scenario of report.targetPriceScenarios ?? [])
-        for (const { artifact } of scenario.pricingForecasts ?? [])
-          refs.artifacts.push(artifact);
-    }
+  }
+  function proposal(item: DecisionProposal, draft?: ArtifactRef): void {
+    if (item.report && !("rating" in item.report.content))
+      pricing(item.report.content);
     for (const thesis of item.thesis) statement(thesis, draft);
     statement(
       {
@@ -158,6 +160,9 @@ export function artifactReferences(content: ResearchArtifactInput): {
       break;
     case "risk":
       content.payload.issues.forEach((item) => statement(item));
+      break;
+    case "pricing":
+      pricing(content.payload.report.content);
       break;
     case "plan":
       content.payload.thesis.forEach((item) => statement(item));

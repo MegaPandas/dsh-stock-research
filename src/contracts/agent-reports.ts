@@ -380,6 +380,24 @@ const analysisContentSchema = withValuation({
   }),
 });
 
+const pricingOptions = {
+  targetPriceScenarios: array(
+    withOptional(
+      {
+        condition: text(
+          "Specific observable condition under which this pricing scenario applies.",
+        ),
+        targetPrice: targetPriceRecordSchema,
+      },
+      { pricingForecasts: array(pricingForecastReference) },
+    ),
+  ),
+  targetPriceLimitation: text(
+    "When targetPrice is null, identify the missing input or unsupported assumption and the specific observation that would allow pricing.",
+  ),
+  pricingForecasts: array(pricingForecastReference),
+};
+
 export const agentReportSchemas = {
   analysis: envelope({
     ...analysisContentSchema,
@@ -455,6 +473,21 @@ export const agentReportSchemas = {
       constraints: texts("Research scope, data and execution constraints."),
     }),
   ),
+  pricing: envelope(
+    withOptional(
+      {
+        valuation: nullable(valuationRecordSchema),
+        targetPrice: nullable(targetPriceRecordSchema),
+        impliedExpectations: text(
+          "Price-implied assumptions or the missing basis for inferring them. Distinguish any observed consensus.",
+        ),
+        priceDrivers: text(
+          "Changes from research-date value to target-date price, or outstanding inputs.",
+        ),
+      },
+      pricingOptions,
+    ),
+  ),
   decision_draft: envelope(
     withOptional(
       {
@@ -492,21 +525,7 @@ export const agentReportSchemas = {
             "Task IDs of the fixed reports supporting the corresponding thesis, in thesis order.",
           ),
         ),
-        targetPriceScenarios: array(
-          withOptional(
-            {
-              condition: text(
-                "Specific observable condition under which this pricing scenario applies.",
-              ),
-              targetPrice: targetPriceRecordSchema,
-            },
-            { pricingForecasts: array(pricingForecastReference) },
-          ),
-        ),
-        targetPriceLimitation: text(
-          "When targetPrice is null, identify the missing input or unsupported assumption and the specific observation that would allow pricing.",
-        ),
-        pricingForecasts: array(pricingForecastReference),
+        ...pricingOptions,
       },
     ),
   ),

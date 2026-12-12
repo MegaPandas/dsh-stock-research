@@ -144,7 +144,7 @@ function definition(value: unknown): RunDefinition {
     if (task.valuation !== undefined)
       oneOf(
         task.valuation,
-        ["research", "decision"],
+        ["research", "pricing", "decision"],
         "definition task.valuation",
       );
     for (const value of array(

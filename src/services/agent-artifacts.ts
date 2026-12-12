@@ -8,7 +8,7 @@ import { ResearchError } from "../contracts/errors.js";
 import { decisionPolicy, priceRating } from "../valuation/rating-policy.js";
 
 type ResearchReportKind =
-  "analysis" | "debate" | "risk" | "plan" | "decision_draft";
+  "analysis" | "debate" | "risk" | "plan" | "pricing" | "decision_draft";
 
 interface AgentArtifactContext {
   taskId: string;
@@ -74,6 +74,16 @@ export function assembleAgentArtifact(
       }),
       claims: [],
       payload: { issues, report: risk, ...handoff },
+    };
+  }
+  if (kind === "pricing") {
+    const pricing = report as AgentReport<"pricing">;
+    return {
+      ...envelope,
+      kind,
+      body: renderAgentReport(kind, pricing),
+      claims: [],
+      payload: { report: pricing, ...handoff },
     };
   }
   if (kind === "plan") {

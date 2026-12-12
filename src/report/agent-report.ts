@@ -50,6 +50,33 @@ function risks(items: AgentReportContent<"analysis">["risks"]): string[] {
   ];
 }
 
+function renderPricing(
+  content: AgentReportContent<"decision_draft" | "pricing">,
+) {
+  const citation = (ref: PricingForecastReference) =>
+    `${inline(ref.table)} · ${inline(ref.field)} · ${forecastPeriodText(ref)} · 基本面报告版本 ${ref.artifact.revision}`;
+  const pricing = [
+    ...(content.targetPriceLimitation === undefined
+      ? []
+      : [content.targetPriceLimitation]),
+    ...(content.targetPriceScenarios ?? []).map(
+      ({ condition, targetPrice, pricingForecasts = [] }) =>
+        [
+          `${inline(condition)} · ${valueText(targetPrice.value, `${targetPrice.currency}/share`)} · ${inline(targetPrice.method)}`,
+          ...pricingForecasts.map(citation),
+        ].join(" · "),
+    ),
+  ];
+  return [
+    ...list(
+      "定价引用的经营预测",
+      (content.pricingForecasts ?? []).map(citation),
+    ),
+    ...list("定价情景", pricing),
+    ...renderValuation(content.valuation),
+  ];
+}
+
 interface RenderOptions {
   includeSummary?: boolean;
   riskIssueIds?: readonly string[];
@@ -158,21 +185,20 @@ const renderers: {
       ...list("研究约束", content.constraints),
     ];
   },
-  decision_draft({ content }) {
-    const citation = (ref: PricingForecastReference) =>
-      `${inline(ref.table)} · ${inline(ref.field)} · ${forecastPeriodText(ref)} · 基本面报告版本 ${ref.artifact.revision}`;
-    const pricing = [
-      ...(content.targetPriceLimitation === undefined
+  pricing({ content }) {
+    return [
+      ...list("市场隐含预期", [content.impliedExpectations]),
+      ...list("定价变化依据", [content.priceDrivers]),
+      ...(content.targetPrice === null
         ? []
-        : [content.targetPriceLimitation]),
-      ...(content.targetPriceScenarios ?? []).map(
-        ({ condition, targetPrice, pricingForecasts = [] }) =>
-          [
-            `${inline(condition)} · ${valueText(targetPrice.value, `${targetPrice.currency}/share`)} · ${inline(targetPrice.method)}`,
-            ...pricingForecasts.map(citation),
-          ].join(" · "),
-      ),
+        : [
+            "",
+            `中心目标价：${valueText(content.targetPrice.value, `${content.targetPrice.currency}/share`)}`,
+          ]),
+      ...renderPricing(content),
     ];
+  },
+  decision_draft({ content }) {
     return [
       ...list("投资逻辑", content.thesis),
       ...list(
@@ -181,12 +207,7 @@ const renderers: {
           ({ question, answer }) => `**${inline(question)}** ${answer}`,
         ),
       ),
-      ...list(
-        "定价引用的经营预测",
-        (content.pricingForecasts ?? []).map(citation),
-      ),
-      ...list("定价情景", pricing),
-      ...renderValuation(content.valuation),
+      ...renderPricing(content),
       ...list("关键风险", content.risks),
       ...list("改变判断的条件", content.invalidationConditions),
       ...list("影响决策的材料缺口", content.limitations),

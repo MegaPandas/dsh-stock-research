@@ -17,7 +17,7 @@ import { roleReportInput } from "./report-input.js";
 import type { RoleServices } from "./services.js";
 
 export type RoleReportKind =
-  "analysis" | "debate" | "risk" | "plan" | "decision_draft";
+  "analysis" | "debate" | "risk" | "plan" | "pricing" | "decision_draft";
 
 export interface RoleReportSeed {
   report?: AgentReport<RoleReportKind>;
@@ -48,6 +48,7 @@ export function prepareRoleReport(
     debate: definition.executor.specialty === "bull" ? "多方讨论" : "空方讨论",
     risk: "风控分析",
     plan: "分歧处理与研究计划",
+    pricing: "定价方案",
     decision_draft: "经理决策",
   };
   let submittedReport: AgentReport<RoleReportKind> | undefined;

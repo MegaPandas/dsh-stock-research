@@ -56,8 +56,8 @@ export function validateRoleValuation(
   methodIds: readonly string[],
 ): void {
   const decision =
-    requirement === "decision"
-      ? (report as AgentReport<"decision_draft">).content
+    requirement === "decision" || requirement === "pricing"
+      ? (report as AgentReport<"decision_draft" | "pricing">).content
       : undefined;
   if (decision?.targetPrice === null && !decision.targetPriceLimitation?.trim())
     invalid(

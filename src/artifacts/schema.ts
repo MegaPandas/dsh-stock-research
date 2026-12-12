@@ -312,6 +312,12 @@ function payload(kind: unknown, value: unknown, path: string): void {
         );
       return;
     }
+    case "pricing": {
+      const item = object(value, path, ["report"], ["stageHandoff"]);
+      validateStoredAgentReport("pricing", item.report);
+      if (item.stageHandoff !== undefined) parseStageHandoff(item.stageHandoff);
+      return;
+    }
     case "plan": {
       const item = object(
         value,

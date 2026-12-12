@@ -1568,6 +1568,77 @@ function roleTask(
   };
 }
 
+it("binds a separate pricing report to a saved conditional calculation before any decision", () => {
+  const f = setup([
+    {
+      ...roleTask("manager.pricing", ["pricing"]),
+      executor: { kind: "role", role: "manager", specialty: "pricing" },
+      valuation: "pricing",
+    },
+  ]);
+  const inputs = request();
+  inputs.purpose = "target_price";
+  inputs.inputs.multiples = [0.5];
+  const { calculationId } = calculateValuation(
+    f.runs,
+    f.operation,
+    inputs,
+    "conditional",
+  );
+  const resolved = roleReportInput(
+    "pricing",
+    f.runs,
+    f.operation.runId,
+    true,
+  ).resolve({
+    targetPriceScenarios: [{ condition: "Margins recover", calculationId }],
+  });
+  const report: AgentReport<"pricing"> = {
+    summary: "Conditional pricing",
+    content: {
+      impliedExpectations: "Unavailable without a reference price.",
+      priceDrivers: "Conditional multiple recovery.",
+      valuation: null,
+      targetPrice: null,
+      targetPriceLimitation: "Waiting for confirmed margins.",
+      targetPriceScenarios: resolved.targetPriceScenarios as NonNullable<
+        AgentReport<"pricing">["content"]["targetPriceScenarios"]
+      >,
+    },
+  };
+  const artifact = assembleAgentArtifact("pricing", report, {
+    taskId: f.operation.taskId,
+    specialty: "pricing",
+    title: "Pricing",
+    inputRefs: [],
+    currency: "USD",
+    scope: f.input.definition.scope,
+    referencePrice: null,
+  });
+  const service = new ArtifactService(f.runs, new NumberService(f.runs));
+  if (artifact.kind !== "pricing")
+    throw new Error("Expected a pricing artifact");
+  const forged = structuredClone(artifact);
+  forged.payload.report.content.targetPriceScenarios![0]!.targetPrice.value = 999;
+  expect(() =>
+    service.validateArtifact(f.operation, [forged], "wrong-price"),
+  ).toThrow(/immutable/);
+  const ref = service.submitArtifact(f.operation, [artifact], "pricing")
+    .refs[0]!;
+  expect(f.runs.readArtifact(ref).content).toMatchObject({
+    kind: "pricing",
+    payload: {
+      report: {
+        content: {
+          targetPriceScenarios: [
+            { targetPrice: { calculationId, value: 22.5 } },
+          ],
+        },
+      },
+    },
+  });
+});
+
 it("rechecks saved values and retains only adopted calculations in a real continuation", () => {
   const f = setup([roleTask("A"), roleTask("B")]);
   const owner = { runId: f.operation.runId, identity: "coordinator" };

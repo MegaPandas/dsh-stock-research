@@ -36,6 +36,7 @@ const schema = z
         debate: text,
         risk: text,
         plan: text,
+        pricing: text,
         decision_draft: text,
       })
       .required(),
