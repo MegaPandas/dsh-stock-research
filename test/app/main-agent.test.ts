@@ -103,11 +103,18 @@ describe("research from an ordinary DSH chat", () => {
       ({ sessionId }) => sessionId === h.outside.agent.id,
     );
     const reviewReceipts = mainRequests.flatMap((request) => {
-      if (request.messages.at(-1)?.role !== "tool") return [];
+      // A stage notice can arrive alongside the review receipt in the same step.
+      const lastResponse = request.messages.findLast(
+        ({ role }) => role === "tool" || role === "assistant",
+      );
+      if (lastResponse?.role !== "tool") return [];
       const result = lastToolResult<Record<string, unknown>>(request);
       return result.stageId === undefined ? [] : [result];
     });
     expect(reviewReceipts).toHaveLength(5);
+    expect(reviewReceipts.map(({ stageId }) => stageId)).toEqual(
+      view.stageReviews!.map(({ stageId }) => stageId),
+    );
     for (const receipt of reviewReceipts) {
       expect(Object.keys(receipt)).toEqual(["runId", "stageId", "verdict"]);
       expect(receipt.verdict).toBe("accepted");

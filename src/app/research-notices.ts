@@ -16,7 +16,8 @@ declare module "@deepseek-ai/dsh-llm" {
 
 export function notifyResearch(owner: Agent, notice: ResearchNotice): void {
   const update = { ...notice, kind: "update", notice: notice.kind };
-  owner.followup(
+  // wait_agent observes next-step input. Steering also wakes an idle owner.
+  owner.steer(
     createUserMessage({
       source: {
         kind: "stock-research",
