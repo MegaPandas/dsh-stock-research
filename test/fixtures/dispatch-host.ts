@@ -11,6 +11,7 @@ import {
 import AgentPresetRegistry from "@deepseek-ai/dsh-agent-preset-registry";
 import {
   LlmAdapter,
+  ReasoningEffortId,
   ToolCallId,
   type GenerateOptions,
   type HarnessError,
@@ -106,6 +107,14 @@ export type ModelScript =
 
 /** Only the external provider stream is replaced; all host routing remains real. */
 class DispatchAdapter extends LlmAdapter {
+  override async resolveModel(provider: string, id: string) {
+    return {
+      provider,
+      id,
+      name: id,
+      reasoning: { efforts: [{ id: ReasoningEffortId("high"), name: "High" }] },
+    };
+  }
   readonly requests: GenerateOptions[] = [];
   readonly #sessions = new Map<
     string,
@@ -441,7 +450,7 @@ export async function dispatchHost(
           agent,
           binding: bindings.require(agent).binding,
           preset: ctx.agentPresets.composedPreset(agent.ctx),
-          tools: ctx.tools.schemas(agent).map((tool) => tool.name),
+          tools: ctx.tools.getAll(agent).map((tool) => tool.name),
         });
       return undefined;
     });

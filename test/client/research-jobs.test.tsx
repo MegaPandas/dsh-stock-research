@@ -22,7 +22,7 @@ import type {
   ConversationNodeContext,
   ConversationMatch,
 } from "@deepseek-ai/dsh-client-ui-conversation/client";
-import { JobId } from "@deepseek-ai/dsh-jobs/brand";
+import { JobId } from "@deepseek-ai/dsh-jobs";
 import type { JobRegisteredData, JobSettledData } from "@deepseek-ai/dsh-jobs";
 import type { JobView } from "@deepseek-ai/dsh-jobs/view";
 import {
@@ -81,8 +81,10 @@ function browserModule<T>(name: string): T {
   const clientRequire = Object.assign(
     (id: string) => {
       // These presentation modules are never rendered by the assembly regression.
-      if (id === "@deepseek-ai/dsh-client-ui-primitives")
+      if (id === "@deepseek-ai/dsh-client-ui-primitives/client")
         return new Proxy({}, { get: () => () => null });
+      if (id === "@deepseek-ai/dsh-client-ui-slots/client")
+        return browserModule("@deepseek-ai/dsh-client-ui-slots");
       if (id === "@tanstack/react-virtual") return {};
       return require(id);
     },

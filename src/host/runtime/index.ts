@@ -45,7 +45,7 @@ export function createResearchPlugin(prepareRole: PrepareRole) {
       if (
         spawn === undefined ||
         spawn.inheritsParentContext ||
-        spawn.prepareContinuable === undefined
+        !spawn.continuable
       )
         throw new ResearchError(
           "SOURCE_UNAVAILABLE",

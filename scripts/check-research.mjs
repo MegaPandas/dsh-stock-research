@@ -75,14 +75,10 @@ try {
     ),
     "The DSH host must satisfy the declared support range.",
   );
-  const webRequire = createRequire(
-    require.resolve("@deepseek-ai/dsh-web/package.json"),
-  );
   record.host = {
     dsh: require("@deepseek-ai/dsh/package.json").version,
     cordis: require("@deepseek-ai/cordis/package.json").version,
     web: require("@deepseek-ai/dsh-web/package.json").version,
-    webZod: webRequire("zod/package.json").version,
   };
   assert.ok(
     satisfies(
@@ -110,13 +106,15 @@ try {
   const configurations = webConfigurations(patch);
   assert.equal(configurations.length, 1);
   assert.equal(configurations[0].searchProvider, record.provider);
-  const [cordis, web, credentials, environment, deepseek] = await Promise.all([
-    load("@deepseek-ai/cordis"),
-    load("@deepseek-ai/dsh-web"),
-    load("@deepseek-ai/dsh-credentials-local"),
-    load("@deepseek-ai/dsh-launch-environment"),
-    load("@deepseek-ai/dsh-web-deepseek-api"),
-  ]);
+  const [cordis, web, credentials, environment, auth, deepseek] =
+    await Promise.all([
+      load("@deepseek-ai/cordis"),
+      load("@deepseek-ai/dsh-web"),
+      load("@deepseek-ai/dsh-credentials-local"),
+      load("@deepseek-ai/dsh-launch-environment"),
+      load("@deepseek-ai/dsh-deepseek-auth"),
+      load("@deepseek-ai/dsh-web-deepseek-api"),
+    ]);
   ctx = new cordis.Context();
   ctx.provide(
     "launchEnvironment",
@@ -139,8 +137,9 @@ try {
   assert.equal(credential.source, "file");
   record.credentialSource = credential.source;
   await ctx.plugin(web.default, { searchProvider: record.provider });
+  await ctx.plugin(auth.default);
   await ctx.plugin(deepseek, {
-    apiKeyEnv: "DEEPSEEK_API_KEY",
+    searchApiKeyEnv: "DEEPSEEK_API_KEY",
     count: maxResults,
     sendOriginalQuestion: false,
   });

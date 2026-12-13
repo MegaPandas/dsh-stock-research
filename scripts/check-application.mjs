@@ -10,7 +10,7 @@ import { Context } from "@deepseek-ai/cordis";
 import Loader from "@deepseek-ai/cordis-plugin-loader";
 import {
   applyEntryPatches,
-  entryListSchema,
+  parseEntryYaml,
 } from "@deepseek-ai/cordis-plugin-include";
 import {
   mountAgentLoopTestDependencies,
@@ -32,19 +32,13 @@ import {
 
 const require = createRequire(import.meta.url);
 const manifest = require("@megapandas/dsh-stock-research/package.json");
-const includeRequire = createRequire(
-  import.meta.resolve("@deepseek-ai/cordis-plugin-include"),
-);
-// Use the Include package's actual YAML parser and exported dialect.
-const yaml = includeRequire("js-yaml");
-const patches = yaml.load(
+const patches = parseEntryYaml(
   readFileSync(
     new URL(`../${manifest.dsh.bundle.patch}`, import.meta.url),
     "utf8",
   ),
-  { schema: entryListSchema },
 );
-const entries = applyEntryPatches([], patches, (message) => {
+const { data: entries } = applyEntryPatches([], patches, (message) => {
   throw new Error(message);
 });
 const directory = mkdtempSync(join(tmpdir(), "dsh-stock-application-"));
@@ -119,7 +113,7 @@ try {
   ];
   assert.deepEqual(
     ctx.tools
-      .schemas(outside.agent)
+      .getAll(outside.agent)
       .map(({ name }) => name)
       .filter((name) => name.startsWith("stock_"))
       .sort(),
@@ -127,7 +121,7 @@ try {
   );
   for (const name of mainAgentTools)
     assert.ok(
-      ctx.tools.schemas(outside.agent).some((tool) => tool.name === name),
+      ctx.tools.getAll(outside.agent).some((tool) => tool.name === name),
       `The current main Agent must discover ${name}`,
     );
   const scope = {
@@ -167,7 +161,7 @@ try {
     assert.equal(ctx.commands.find(outside.agent, name), undefined);
   for (const name of mainAgentTools)
     assert.ok(
-      !ctx.tools.schemas(outside.agent).some((tool) => tool.name === name),
+      !ctx.tools.getAll(outside.agent).some((tool) => tool.name === name),
       `Application unload must remove ${name}`,
     );
   assert.deepEqual(await ctx.agentPresets.remoteExportList(), userPresets);

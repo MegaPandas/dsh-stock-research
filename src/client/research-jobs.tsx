@@ -6,8 +6,11 @@ import type {
   ConversationNodeDefinitionInput,
 } from "@deepseek-ai/dsh-client-ui-conversation/client";
 import type { ChatNodeViewProps } from "@deepseek-ai/dsh-client-ui-chat/client";
-import { JobId } from "@deepseek-ai/dsh-jobs/brand";
-import type { JobRegisteredData, JobSettledData } from "@deepseek-ai/dsh-jobs";
+import type {
+  JobId,
+  JobRegisteredData,
+  JobSettledData,
+} from "@deepseek-ai/dsh-jobs/types";
 import type { SessionId } from "@deepseek-ai/dsh-session/types";
 import { ResearchCardView } from "./ResearchCardView.js";
 import { researchLog } from "./research-log.js";
@@ -123,10 +126,7 @@ export function ResearchJobCard({
   const output = useMemo(() => researchLog(parentText), [parentText]);
   const progress = output.progress;
   const state = progress?.state;
-  const operationIds = state?.operationIds.map(JobId) ?? [];
-  const observedIds = operationIds.filter((id) =>
-    rows.some((row) => row.id === id),
-  );
+  const operationIds = state?.operationIds ?? [];
   const liveRows = rows.filter((job) => operationIds.includes(job.id));
   const observations = owned
     ? [data.jobId, ...operationIds].flatMap((id) => {
@@ -199,7 +199,7 @@ export function ResearchJobCard({
 
   return (
     <>
-      {observedIds.map((id) => (
+      {liveRows.map(({ id }) => (
         <OperationObservation
           key={id}
           jobs={jobs}

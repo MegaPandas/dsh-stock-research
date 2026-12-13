@@ -60,7 +60,7 @@ function reacquire(directory: string) {
 }
 function stockNames(h: Awaited<ReturnType<typeof host>>) {
   return h.ctx.tools
-    .schemas()
+    .getAll()
     .map((tool) => tool.name)
     .filter((name) => name.startsWith("stock_"))
     .sort();

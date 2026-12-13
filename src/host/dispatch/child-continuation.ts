@@ -14,7 +14,7 @@ export async function continueChild(
   childId: SessionId,
   prompt: ContentBlock[],
   signal: AbortSignal,
-): Promise<SubagentActivation> {
+): Promise<Omit<SubagentActivation, "name">> {
   let resolve!: (result: SubagentResult) => void;
   let reject!: (error: unknown) => void;
   const result = new Promise<SubagentResult>((done, fail) => {
@@ -42,13 +42,8 @@ export async function continueChild(
   }
   let disposal: Promise<void> | undefined;
   async function stop() {
-    if (typeof ctx.subagents.drainChildren === "function") {
-      await ctx.subagents.drainChildren(parent, [childId]);
-    } else {
-      // The current manager settles and releases the child once cancellation clears its inbox.
-      ctx.agents.get(childId)?.cancel({ kind: "parent" });
-      await result;
-    }
+    ctx.subagents.interrupt(childId, { kind: "ancestor", agent: parent });
+    await result;
   }
   return {
     childId,

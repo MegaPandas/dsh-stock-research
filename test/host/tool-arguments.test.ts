@@ -104,7 +104,7 @@ it.each(["business fields", "native arguments"] as const)(
         requests.push(body);
         if (requests.length === 1) {
           if (failureKind === "native arguments")
-            // DSH 0.2.2 rejects malformed completed arguments at the model boundary.
+            // DSH rejects malformed completed arguments at the model boundary.
             return toolResponse([
               {
                 name: "stock_submit",
@@ -149,10 +149,8 @@ it.each(["business fields", "native arguments"] as const)(
       sessionId: SessionId("arguments-role"),
       agentOptions: { provider: "fixture", model: "fixture" },
       meta: { cwd: h.directory },
-      setup: async (ctx, agent) => {
-        const verifyTools = await setupResearchTools(ctx, agent, [
-          submission.tool,
-        ]);
+      setup: (ctx, agent) => {
+        const verifyTools = setupResearchTools(ctx, agent, [submission.tool]);
         observeModelCalls(agent, operation, "role");
         ctx.on("session/event", (session, event) => {
           if (
@@ -176,7 +174,7 @@ it.each(["business fields", "native arguments"] as const)(
       if (failureKind === "native arguments") {
         expect(requests).toHaveLength(1);
         expect(failures).toHaveLength(1);
-        expect(failures[0]!.code).toBe("MALFORMED_RESPONSE");
+        expect(failures[0]!.code).toBe("INVALID_TOOL_ARGUMENTS");
         expect(failures[0]!.message).toContain("stock_submit");
         expect(failures[0]!.message).toContain('{"summary": [}');
         expect(failures[0]!.message).toMatch(/JSON|position|token/);

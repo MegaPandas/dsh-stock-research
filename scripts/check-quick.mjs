@@ -261,11 +261,13 @@ try {
   );
   const services = [
     "llm",
-    "session",
+    "session-store",
+    "session-data-persisted",
     "session-projection",
     "session-query-sqlite",
     "system-prompt",
     "tools",
+    "tool-registry-native",
     "agent",
     "fs-local",
     "working-directory",
@@ -276,12 +278,12 @@ try {
     "commands",
     "agent-preset-registry",
     "web",
+    "deepseek-auth",
     "tool-web",
     ...(followupMode ? ["session-persistence-jsonl", "user-approval"] : []),
   ].map((service) => ({
     id: `host-${service}`,
     name: `@deepseek-ai/dsh-${service}`,
-    ...(service === "agent-loop" ? { config: { agents: [] } } : {}),
     ...(service === "subagent-spawn-in-process"
       ? { config: { providerName: "spawn" } }
       : {}),
@@ -322,18 +324,13 @@ try {
   if (!followupMode && (probeTaskId !== undefined || reviewMode))
     cpSync(existingDataRoot, dataRoot, { recursive: true });
   record.dataRoot = dataRoot;
-  const { applyEntryPatches, entryListSchema } = await load(
+  const { applyEntryPatches, parseEntryYaml } = await load(
     "@deepseek-ai/cordis-plugin-include",
   );
-  const includeRequire = createRequire(
-    require.resolve("@deepseek-ai/cordis-plugin-include"),
-  );
-  const yaml = includeRequire("js-yaml");
-  const bundleEntries = applyEntryPatches(
+  const { data: bundleEntries } = applyEntryPatches(
     [],
-    yaml.load(
+    parseEntryYaml(
       readFileSync(join(packageDirectory, manifest.dsh.bundle.patch), "utf8"),
-      { schema: entryListSchema },
     ),
     (message) => {
       throw new Error(message);
@@ -436,11 +433,6 @@ try {
     ctx.get("stockResearch"),
     "The official profile must initialize stockResearch before model calls.",
   );
-  if (followupMode)
-    assert.ok(
-      ctx.tools.get("web_search"),
-      "The public follow-up probe requires the host's native web_search tool.",
-    );
   const { LocalCredentialProvider } = await load(
     "@deepseek-ai/dsh-credentials-local",
   );
@@ -454,7 +446,7 @@ try {
   const deepseek = await load("@deepseek-ai/dsh-web-deepseek-api");
   await ctx.plugin(piAi, { providers: { magpie: provider } });
   await ctx.plugin(deepseek, {
-    apiKeyEnv: "DEEPSEEK_API_KEY",
+    searchApiKeyEnv: "DEEPSEEK_API_KEY",
     count: 3,
     sendOriginalQuestion: false,
   });
@@ -646,6 +638,11 @@ try {
     agentOptions: { provider: "magpie", model },
     meta: { cwd: outputDirectory },
   });
+  if (followupMode)
+    assert.ok(
+      ctx.tools.get("web_search", caller.agent),
+      "The public follow-up probe requires the host's native web_search tool.",
+    );
   record.stage = "command";
   const signal = globalThis.AbortSignal.any([
     controller.signal,

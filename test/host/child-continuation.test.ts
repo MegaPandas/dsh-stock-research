@@ -18,10 +18,8 @@ async function start(h: Awaited<ReturnType<typeof host>>, id: string) {
     provider: "spawn",
     childId: SessionId(id),
     label: "continuation test",
-    request: {
-      parent: h.outside.agent,
-      prompt: [{ type: "text", text: "Remember first-turn-marker." }],
-    },
+    parent: h.outside.agent,
+    prompt: [{ type: "text", text: "Remember first-turn-marker." }],
     signal: new AbortController().signal,
     delivery: "caller",
   });

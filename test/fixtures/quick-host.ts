@@ -36,7 +36,7 @@ export async function* toolCall(
 }
 export function initialInput<T>(request: GenerateOptions): T {
   const message = request.messages.find((message) => message.role === "user")!;
-  const block = message.content.find((block) => block.type === "text")!;
+  const block = message.content.findLast((block) => block.type === "text")!;
   if (block.type !== "text") throw new Error("Expected application input");
   return JSON.parse(block.text);
 }

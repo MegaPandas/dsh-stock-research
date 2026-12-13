@@ -32,7 +32,7 @@
 
 ### 安装
 
-需要 Node.js **24.16.0**、DSH **>= 0.2.1-rc.1** 和 pnpm。使用前请在 DSH 中配置模型与凭证。将插件安装到使用的 profile（以 `web` 为例）：
+需要 Node.js **^24.22.3 或 >=26.13.1**、DSH **0.3.0-rc.1** 和 pnpm。使用前请在 DSH 中配置模型与凭证。将插件安装到使用的 profile（以 `web` 为例）：
 
 ```bash
 dsh plugin --profile web add @megapandas/dsh-stock-research@next
@@ -155,7 +155,7 @@ dsh plugin --profile web add @megapandas/dsh-stock-research@next
 
 技术文档由独立仓库维护。将文档仓库检出到项目的 `docs/` 目录后，从 `docs/README.md` 查阅架构、接口和开发脚本。
 
-开发用 DSH SDK 固定为 **0.2.2-rc.1**。在项目目录安装依赖并执行构建和检查：
+开发用 DSH SDK 固定为 **0.3.0-rc.1**。在项目目录安装依赖并执行构建和检查：
 
 ```bash
 npm ci
@@ -169,7 +169,7 @@ npm run test:package
 
 `test:package` 检查构建产物与包入口。需要验证真实宿主装配时，构建后运行 `npm run test:runtime-package` 和 `npm run test:application-package`；角色准备性能可用 `npm run bench:roles` 测量，该基准不调用模型或数据源。
 
-`npm run test:install` 将构建产物打包，在临时目录安装开发依赖锁定的 DSH 版本并启动独立宿主，验证插件装配、工具、设置和公开信息子代理的派工与续跑取消。用 `-- --dsh-version 0.2.2-rc.5` 验证新版子代理接口，或用 `-- --dsh-version 0.2.1-rc.5` 验证旧版宿主。
+`npm run test:install` 将构建产物打包，在临时目录安装开发依赖锁定的 DSH 版本并启动独立宿主，验证插件装配、工具、设置和公开信息子代理的派工与续跑取消。
 
 从源码安装时，运行 `npm pack` 生成包含构建产物的归档，再安装到目标 profile：
 

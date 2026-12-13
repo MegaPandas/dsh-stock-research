@@ -151,9 +151,8 @@ describe("confirmed interruption recovery at the host boundary", () => {
     );
     const resident = await h.ctx.agents.create({
       sessionId: SessionId("resident-batch-dependent"),
-      parentAgent: h.parent.agent,
       agentOptions: { provider: "fixture", model: "dispatch-fixture" },
-      meta: { cwd: h.root.path },
+      meta: { cwd: h.root.path, parentSession: h.parent.agent.id },
     });
     h.runs.bindTaskSession({
       ...residentClaim,
@@ -212,9 +211,8 @@ describe("confirmed interruption recovery at the host boundary", () => {
     const lost = h.runs.claim(h.operation, "dependent", "previous-host-claim");
     const resident = await h.ctx.agents.create({
       sessionId: SessionId("previous-host-dependent"),
-      parentAgent: h.parent.agent,
       agentOptions: { provider: "fixture", model: "dispatch-fixture" },
-      meta: { cwd: h.root.path },
+      meta: { cwd: h.root.path, parentSession: h.parent.agent.id },
     });
     h.runs.bindTaskSession({
       ...lost,

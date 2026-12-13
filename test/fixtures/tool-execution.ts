@@ -1,5 +1,5 @@
 import type { Context } from "@deepseek-ai/cordis";
-import { NativeToolExecutor } from "@deepseek-ai/dsh-tool-executor-native";
+import { NativeToolRegistry } from "@deepseek-ai/dsh-tools/pipeline";
 import {
   ToolRuntime,
   type ToolExecutionInput,
@@ -8,7 +8,7 @@ import {
 
 export function createToolRuntime(ctx: Context): ToolRuntime {
   const tools = new ToolRuntime(ctx);
-  tools.setExecutor(new NativeToolExecutor(ctx));
+  tools.setRoot(new NativeToolRegistry());
   return tools;
 }
 

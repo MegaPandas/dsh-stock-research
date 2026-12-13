@@ -4,7 +4,8 @@ import vm from "node:vm";
 import { Context, Service } from "@deepseek-ai/cordis";
 import {
   applyEntryPatches,
-  entryListSchema,
+  parseEntryYaml,
+  type PatchOptions,
 } from "@deepseek-ai/cordis-plugin-include";
 import ClientModules from "@deepseek-ai/dsh-client-modules";
 import CommandRuntime from "@deepseek-ai/dsh-commands";
@@ -23,14 +24,10 @@ describe("packaged DSH settings client", () => {
     cleanups.push(h.close);
     await h.ctx.plugin(CommandRuntime);
     await h.ctx.plugin(ClientModules);
-    const yaml = createRequire(
-      import.meta.resolve("@deepseek-ai/cordis-plugin-include"),
-    )("js-yaml");
-    const patches = yaml.load(
+    const patches = parseEntryYaml(
       readFileSync(new URL("../../cordis.patch.yml", import.meta.url), "utf8"),
-      { schema: entryListSchema },
-    );
-    const entries = applyEntryPatches([], patches, (message) => {
+    ) as PatchOptions[];
+    const { data: entries } = applyEntryPatches([], patches, (message) => {
       throw new Error(message);
     });
     expect(entries[0]!.name).toBe("@megapandas/dsh-stock-research");
@@ -119,7 +116,7 @@ describe("packaged DSH settings client", () => {
     await ctx.plugin({
       apply(services: Context) {
         services.provide("remote", {
-          session: { modelCatalog },
+          models: { catalog: modelCatalog },
         });
         services.provide("configForms", configForms);
         services.provide("jobs", jobs);
@@ -132,7 +129,7 @@ describe("packaged DSH settings client", () => {
     const clientFiber = ctx.plugin(client);
     await clientFiber;
     expect(register).not.toHaveBeenCalled();
-    ctx.provide("remote.session", {});
+    ctx.provide("remote.models", {});
     await clientFiber;
     expect(client.inject).not.toContain("remote.commands");
     expect(configForms.get).toHaveBeenCalledWith("stock-research");

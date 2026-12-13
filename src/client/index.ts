@@ -11,7 +11,7 @@ export const inject = [
   "slots",
   "configForms",
   "remote",
-  "remote.session",
+  "remote.models",
   "uiConversation",
   "jobs",
 ];
@@ -20,7 +20,7 @@ export function apply(ctx: Context): void {
   registerResearchJobs(ctx);
   const form = ctx.configForms.get<ApplicationConfig>("stock-research");
   const loadCatalog = async (): Promise<ModelCatalog> => {
-    const result = await ctx.remote.session.modelCatalog();
+    const result = await ctx.remote.models.catalog();
     if (!result.ok) throw result.error;
     return result.value;
   };

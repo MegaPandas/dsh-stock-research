@@ -28,7 +28,6 @@ export default defineConfig([
     clean: false,
     deps: {
       neverBundle: ["react", "react/jsx-runtime"],
-      alwaysBundle: ["@deepseek-ai/dsh-jobs/brand"],
     },
     outExtensions: () => ({ js: ".js" }),
     banner:

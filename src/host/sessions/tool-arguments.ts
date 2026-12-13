@@ -1,6 +1,6 @@
 import type { Agent } from "@deepseek-ai/dsh-agent";
 
-/** DSH 0.2.1-rc.2 drops malformed pi-ai arguments from completed tool blocks. */
+/** Preserve malformed deltas when an adapter substitutes an empty object at block end. */
 export function preserveToolArguments(agent: Agent): void {
   agent.ctx.on("llm/stream", async function* (request, next) {
     // llm/stream is a host event; Agent ownership alone does not scope delivery.

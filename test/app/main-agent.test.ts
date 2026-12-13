@@ -141,7 +141,7 @@ describe("research from an ordinary DSH chat", () => {
     );
     await other.dispose();
     expect(
-      h.ctx.tools.schemas(h.outside.agent).map(({ name }) => name),
+      h.ctx.tools.getAll(h.outside.agent).map(({ name }) => name),
     ).toContain("host_marker");
     expect(turns).toContain("turn/start");
     expect(turns.at(-1)).toBe("turn/end");

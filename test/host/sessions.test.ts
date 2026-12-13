@@ -213,9 +213,9 @@ describe("ResearchSessions with the real DSH AgentLoop", () => {
       h.adapter.requests[1]?.messages.find((message) => message.role === "tool")
         ?.content,
     ).toEqual([{ type: "text", text: expected }]);
-    expect(
-      h.ctx.tools.schemas(handle.agent).map((entry) => entry.name),
-    ).toEqual([h.probe.name]);
+    expect(h.ctx.tools.getAll(handle.agent).map((entry) => entry.name)).toEqual(
+      [h.probe.name],
+    );
     expect((await h.call(handle.agent, "shell")).isError).toBe(true);
     expect((await h.call(handle.agent, "read_file")).isError).toBe(true);
     expect(h.calls()).toEqual({ probe: 1, unsafe: 0 });
@@ -235,9 +235,8 @@ describe("ResearchSessions with the real DSH AgentLoop", () => {
       },
     );
 
-    expect(h.ctx.tools.schemas(handle.agent).map(({ name }) => name)).toEqual([
+    expect(h.ctx.tools.getAll(handle.agent).map(({ name }) => name)).toEqual([
       h.probe.name,
-      h.unsafe.name,
     ]);
     expect((await h.call(handle.agent, h.unsafe.name)).isError).toBe(true);
     expect((await h.call(handle.agent)).isError).toBe(false);
@@ -280,8 +279,8 @@ describe("ResearchSessions with the real DSH AgentLoop", () => {
       replacementBinding,
     );
     await expect(h.call(old.agent)).rejects.toMatchObject({
-      name: "ToolExecutorUnavailableError",
-      code: "TOOL_EXECUTOR_UNAVAILABLE",
+      name: "ToolRegistryUnavailableError",
+      code: "TOOL_REGISTRY_UNAVAILABLE",
     });
     expect((await h.call(replacement.agent)).isError).toBe(false);
     expect(h.calls()).toEqual({ probe: 1, unsafe: 0 });
@@ -298,9 +297,9 @@ describe("ResearchSessions with the real DSH AgentLoop", () => {
     );
     expect((await h.call(handle.agent)).isError).toBe(true);
     expect((await h.call(handle.agent, "shell")).isError).toBe(true);
-    expect(
-      h.ctx.tools.schemas(handle.agent).map((entry) => entry.name),
-    ).toEqual([h.probe.name]);
+    expect(h.ctx.tools.getAll(handle.agent).map((entry) => entry.name)).toEqual(
+      [h.probe.name],
+    );
     await expect(async () => h.create("after-close")).rejects.toMatchObject({
       code: "ACCESS_DENIED",
     });

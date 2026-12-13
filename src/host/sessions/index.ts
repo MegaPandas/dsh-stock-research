@@ -76,11 +76,7 @@ export class ResearchSessions {
     const definitions = [...tools];
     return async (agentCtx, agent) => {
       this.#requireOpen();
-      const verifyTools = await setupResearchTools(
-        agentCtx,
-        agent,
-        definitions,
-      );
+      const verifyTools = setupResearchTools(agentCtx, agent, definitions);
       const releaseContext = setupResearchContext(
         agentCtx,
         agent,

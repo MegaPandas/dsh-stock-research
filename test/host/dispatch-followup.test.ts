@@ -366,11 +366,9 @@ describe("role follow-up in a persistent native child", () => {
       childId: SessionId("followup-sibling"),
       label: "Sibling task",
       delivery: "caller",
-      request: {
-        parent: h.parent,
-        agentOptions: { provider: "sibling-fixture", model: "sibling" },
-        prompt: [{ type: "text", text: "Wait independently." }],
-      },
+      parent: h.parent,
+      agentOptions: { provider: "sibling-fixture", model: "sibling" },
+      prompt: [{ type: "text", text: "Wait independently." }],
       signal: new AbortController().signal,
     });
     cleanups.push(async () => {

@@ -121,7 +121,7 @@ async function probe(directory, targetVersion) {
       );
       if (selected.manifest.dependencies?.zod) {
         const dependency = createRequire(selected.manifestPath);
-        assert.equal(dependency("zod/package.json").version, "4.6.7");
+        assert.equal(dependency("zod/package.json").version, "4.6.6");
       }
     }
     // Import only after the official runtime package resolution is active.
@@ -185,7 +185,7 @@ async function probe(directory, targetVersion) {
     ];
     assert.deepEqual(
       ctx.tools
-        .schemas(outside.agent)
+        .getAll(outside.agent)
         .map(({ name }) => name)
         .filter((name) => name.startsWith("stock_"))
         .sort(),
@@ -193,7 +193,7 @@ async function probe(directory, targetVersion) {
     );
     for (const name of mainAgentTools)
       assert.ok(
-        ctx.tools.schemas(outside.agent).some((tool) => tool.name === name),
+        ctx.tools.getAll(outside.agent).some((tool) => tool.name === name),
         `The installed application must expose ${name} to the current main Agent`,
       );
     const jobEvents = [];
@@ -424,14 +424,6 @@ async function probe(directory, targetVersion) {
       );
       const signal = new globalThis.AbortController().signal;
       async function executeTool(name) {
-        if (typeof ctx.tools.presentAs === "function")
-          return ctx.tools.execute({
-            agent: healthAgent.agent,
-            name,
-            arguments: {},
-            callId: `installation-${name}`,
-            signal,
-          });
         const batch = await ctx.tools.execute({
           agent: healthAgent.agent,
           calls: [
@@ -538,7 +530,7 @@ async function probe(directory, targetVersion) {
       assert.equal(ctx.commands.find(outside.agent, name), undefined);
     for (const name of mainAgentTools)
       assert.ok(
-        !ctx.tools.schemas(outside.agent).some((tool) => tool.name === name),
+        !ctx.tools.getAll(outside.agent).some((tool) => tool.name === name),
         `Application unload must remove ${name}`,
       );
     assert.deepEqual(await ctx.agentPresets.remoteExportList(), userPresets);
@@ -635,7 +627,7 @@ function install(requestedVersion) {
             ),
             semver: manifest.devDependencies.semver,
           },
-          overrides: { zod: "4.6.7" },
+          overrides: { zod: "4.6.6" },
           dsh: { profile: { bundles: ["@megapandas/dsh-stock-research"] } },
         },
         null,
@@ -644,19 +636,14 @@ function install(requestedVersion) {
     );
     const services = [
       "llm",
-      "session",
+      "session-store",
+      "session-data-persisted",
       "session-persistence-jsonl",
       "session-projection",
       "session-query-sqlite",
       "system-prompt",
       "tools",
-      ...(satisfies(
-        targetVersion,
-        manifest.peerDependencies["@deepseek-ai/dsh-tool-executor-native"],
-        { includePrerelease: true },
-      )
-        ? ["tool-executor-native"]
-        : []),
+      "tool-registry-native",
       "agent",
       "fs-local",
       "working-directory",
@@ -673,7 +660,6 @@ function install(requestedVersion) {
     ].map((service) => ({
       id: `host-${service}`,
       name: `@deepseek-ai/dsh-${service}`,
-      ...(service === "agent-loop" ? { config: { agents: [] } } : {}),
       ...(service === "session-query-sqlite"
         ? { config: { path: ":memory:", openAt: "never" } }
         : {}),
@@ -703,7 +689,7 @@ function install(requestedVersion) {
     ];
     const installExecution = {
       cwd: host,
-      timeout: 180_000,
+      timeout: 600_000,
       stdio: "inherit",
     };
     console.log(

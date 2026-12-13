@@ -1,6 +1,6 @@
 import * as PiAi from "@deepseek-ai/dsh-llm-pi-ai";
 import type { ToolSchema } from "@deepseek-ai/dsh-llm";
-import type { JsonSchemaNode } from "@deepseek-ai/dsh-tools";
+import { projectToolSchema, type JsonSchemaNode } from "@deepseek-ai/dsh-tools";
 import { afterEach, expect, it, vi } from "vitest";
 import { collectionDataTools } from "../../src/app/collection-tools.js";
 import { createPublicSearchSession } from "../../src/app/public-search.js";
@@ -139,8 +139,9 @@ it.each(protocols)(
     for (const tool of definitions.values())
       agent.agent.ctx.tools.register(tool);
     const declarations: ToolSchema[] = h.ctx.tools
-      .schemas(agent.agent)
-      .filter(({ name }) => name.startsWith("stock_"));
+      .getAll(agent.agent)
+      .filter(({ name }) => name.startsWith("stock_"))
+      .map((tool) => projectToolSchema(tool, true));
     for (const name of [
       "stock_read_run",
       "stock_read_artifact",

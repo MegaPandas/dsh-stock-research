@@ -7,7 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { JobId } from "@deepseek-ai/dsh-jobs/brand";
+import { JobId } from "@deepseek-ai/dsh-jobs";
 import type { ObservedJob } from "@deepseek-ai/dsh-api-job-controller/client";
 import type { JobView } from "@deepseek-ai/dsh-jobs/view";
 import { ResearchDetails } from "../../src/client/ResearchDetails.js";
