@@ -32,7 +32,9 @@
 
 ### 安装
 
-需要 Node.js **^24.22.3 或 >=26.13.1**、DSH **0.3.0-rc.1** 和 pnpm。使用前请在 DSH 中配置模型与凭证。将插件安装到使用的 profile（以 `web` 为例）：
+[插件 0.2.0-rc.4](https://www.npmjs.com/package/@megapandas/dsh-stock-research/v/0.2.0-rc.4) 仅支持 DSH **0.3.0-rc.1**，需要 Node.js `^24.22.3 || >=26.13.1` 和 pnpm。
+
+在 DSH 中配置模型与凭证，然后将最新版插件安装到目标 profile（以 `web` 为例）。
 
 ```bash
 dsh plugin --profile web add @megapandas/dsh-stock-research@latest
@@ -42,14 +44,14 @@ dsh plugin --profile web add @megapandas/dsh-stock-research@latest
 
 ### 发起研究
 
-在 DSH 聊天中直接提出研究需求，例如：
+在 DSH 聊天中直接提出研究需求。
 
 ```text
 请对 002594.SZ 比亚迪做一次快速个股调研。
 请对 NASDAQ:NVDA 做一次深度调研，研究日期为 2026-10-23。
 ```
 
-默认使用 DSH 数据目录，研究子 Agent 继承当前会话的模型设置。
+研究在后台运行。主 Agent 收到阶段通知后自动验收，完成后在原会话交付报告。可随时用 `/stock-status` 查看进度。
 
 标的需要明确交易所：A 股可使用 `002594.SZ` 或 `CN:002594.SZ` 等形式，美股使用 `NASDAQ:NVDA` 或 `NYSE:IBM` 等形式。研究日期使用 `YYYY-MM-DD` 格式。
 
