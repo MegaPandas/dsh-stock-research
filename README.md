@@ -35,7 +35,7 @@
 需要 Node.js **^24.22.3 或 >=26.13.1**、DSH **0.3.0-rc.1** 和 pnpm。使用前请在 DSH 中配置模型与凭证。将插件安装到使用的 profile（以 `web` 为例）：
 
 ```bash
-dsh plugin --profile web add @megapandas/dsh-stock-research@next
+dsh plugin --profile web add @megapandas/dsh-stock-research@latest
 ```
 
 安装后启动对应的 DSH profile；已运行的实例未自动加载插件时，重启后再使用。自定义 profile 需提供 Agent、工具、模型、命令、会话查询及本地子 Agent 等基础服务。

@@ -2,14 +2,28 @@
   "name": "@megapandas/dsh-stock-research",
   "version": "0.2.0-rc.4",
   "description": "Evidence-based single-stock research for DSH",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "stock-research",
+    "fundamental-analysis",
+    "valuation",
+    "股票研究",
+    "基本面分析"
+  ],
   "license": "MIT",
+  "homepage": "https://github.com/MegaPandas/dsh-stock-research#readme",
+  "bugs": {
+    "url": "https://github.com/MegaPandas/dsh-stock-research/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/MegaPandas/dsh-stock-research.git"
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
-    "tag": "next"
+    "access": "public",
+    "tag": "latest"
   },
   "type": "module",
   "engines": {
@@ -84,7 +98,7 @@
     "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:package": "node scripts/check-package.mjs",
+    "test:package": "tsc --noEmit --module nodenext --target es2023 scripts/fixtures/client-entry.ts && node scripts/check-package.mjs",
     "test:tools-package": "node scripts/check-tools.mjs",
     "test:runtime-package": "node scripts/check-runtime.mjs",
     "test:application-package": "node scripts/check-application.mjs",

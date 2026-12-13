@@ -30,8 +30,9 @@ export default defineConfig([
       neverBundle: ["react", "react/jsx-runtime"],
     },
     outExtensions: () => ({ js: ".js" }),
-    banner:
-      'window.__ModuleLoader__.load({id:"@megapandas/dsh-stock-research",factory:(require)=>{var module={exports:{}};var exports=module.exports;',
-    footer: "return module.exports;}});",
+    banner: {
+      js: 'window.__ModuleLoader__.load({id:"@megapandas/dsh-stock-research",factory:(require)=>{var module={exports:{}};var exports=module.exports;',
+    },
+    footer: { js: "return module.exports;}});" },
   },
 ]);
