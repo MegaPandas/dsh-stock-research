@@ -1,9 +1,10 @@
 {
   "name": "@megapandas/dsh-stock-research",
   "version": "0.2.0-rc.4",
-  "description": "Evidence-based single-stock research for DSH",
+  "description": "A multi-agent research plugin for DeepSeek Harness that analyzes individual A-share and US stocks using fixed data snapshots and saves evidence and reports for review.",
   "keywords": [
     "dsh",
+    "dsh-plugin",
     "deepseek-harness",
     "stock-research",
     "fundamental-analysis",
