@@ -32,7 +32,7 @@
 
 ### 安装
 
-[插件 0.2.0-rc.4](https://www.npmjs.com/package/@megapandas/dsh-stock-research/v/0.2.0-rc.4) 仅支持 DSH **0.3.0-rc.1**，需要 Node.js `^24.22.3 || >=26.13.1` 和 pnpm。
+[插件](https://www.npmjs.com/package/@megapandas/dsh-stock-research)需要 DSH `>=0.3.0-rc.1 <0.4.0`、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。
 
 在 DSH 中配置模型与凭证，然后将最新版插件安装到目标 profile（以 `web` 为例）。
 
