@@ -30,13 +30,17 @@
 
 ### 安装
 
-[插件](https://www.npmjs.com/package/@megapandas/dsh-stock-research)需要 DSH `>=0.3.0-rc.1 <0.4.0`、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。
+**使用 DSH `0.3.x` 时，请选择兼容的最新 `0.3.x` 插件。** 从插件 `0.3.0` 起，版本号前两位跟随 DSH，第三位独立递增。插件不带 RC 后缀，例如 DSH `0.3.0-rc.4` 可搭配插件 `0.3.0`。采用新规则前的插件 `0.2.0-rc.5` 也支持 DSH `0.3` 系列。
 
-在 DSH 中配置模型与凭证，然后将最新版插件安装到目标 profile（以 `web` 为例）。
+此版本的[插件](https://www.npmjs.com/package/@megapandas/dsh-stock-research)需要 DSH `>=0.3.0-rc.1 <0.4.0`、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。
+
+在 DSH 中配置模型与凭证。确认最新版插件支持你的 DSH 版本后，将它安装到目标 profile（以 `web` 为例）。
 
 ```bash
 dsh plugin --profile web add @megapandas/dsh-stock-research@latest
 ```
+
+如果 `@latest` 对应的插件要求更新的 DSH 版本，请将它替换为[已发布的具体版本](https://www.npmjs.com/package/@megapandas/dsh-stock-research?activeTab=versions)。如果 npm 上已有对应系列的标签，也可以使用该标签（如 `@dsh-0.3`）。
 
 安装后启动对应的 DSH profile；已运行的实例未自动加载插件时，重启后再使用。自定义 profile 需提供 Agent、工具、模型、命令、会话查询及本地子 Agent 等基础服务。
 
@@ -187,6 +191,10 @@ dsh plugin --profile web add "/绝对路径/megapandas-dsh-stock-research-<版�
 ```
 
 将示例路径替换为 `npm pack` 输出的归档路径。`npm pack` 会通过 `prepack` 自动构建。
+
+### 发布版本
+
+插件版本以 `package.json` 为准。切换 DSH 版本系列时，第三位从 `0` 开始，之后每次发布插件时递增。保持 `engines.dsh` 与 DSH 各项 peer 依赖的兼容范围一致，运行 `npm test` 检查版本号与 SDK 兼容性。发布时，用 `dsh-<主版本>.<次版本>` 标记该系列的推荐版本，`latest` 指向面向所有用户的默认推荐版本。
 
 ### 单独采集数据
 

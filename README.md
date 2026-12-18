@@ -30,13 +30,17 @@ These DSH Web screenshots show a completed BYD study from December 13, 2026. The
 
 ### Installation
 
-The [plugin](https://www.npmjs.com/package/@megapandas/dsh-stock-research) requires DSH `>=0.3.0-rc.1 <0.4.0`, Node.js `^24.22.3 || >=26.13.1`, and pnpm.
+**For DSH `0.3.x`, choose the latest compatible `0.3.x` plugin.** Starting with plugin `0.3.0`, the first two numbers match DSH and the patch number advances independently. The plugin omits the RC suffix, so DSH `0.3.0-rc.4` pairs with plugin `0.3.0`. Plugin `0.2.0-rc.5` predates this convention and also supports DSH `0.3`.
 
-Configure a model and credentials in DSH, then install the plugin into your target profile. This example uses `web`.
+This [plugin](https://www.npmjs.com/package/@megapandas/dsh-stock-research) version requires DSH `>=0.3.0-rc.1 <0.4.0`, Node.js `^24.22.3 || >=26.13.1`, and pnpm.
+
+Configure a model and credentials in DSH. If the latest release supports your DSH version, install it into the target profile (here, `web`).
 
 ```bash
 dsh plugin --profile web add @megapandas/dsh-stock-research@latest
 ```
+
+If `@latest` targets a newer DSH series, replace it with an exact [published version](https://www.npmjs.com/package/@megapandas/dsh-stock-research?activeTab=versions) or the tag for your series (e.g. `@dsh-0.3`, when available).
 
 Start the profile. If an existing instance does not load the plugin automatically, restart it. Custom profiles must provide agent, tool, model, command, session lookup, and local subagent services.
 
@@ -187,6 +191,10 @@ dsh plugin --profile web add "/absolute/path/megapandas-dsh-stock-research-<vers
 ```
 
 Replace the example path with the archive path printed by `npm pack`. The `prepack` hook builds the project automatically.
+
+### Release versions
+
+Use `package.json` as the version source. Start each DSH series at patch `0` and increment the patch for each subsequent plugin release. Keep `engines.dsh` and the DSH peer ranges in sync. Run `npm test` to check the version and SDK compatibility. When publishing, point `dsh-<major>.<minor>` at the recommended release for that series and reserve `latest` for the overall recommendation.
 
 ### Standalone data collection
 

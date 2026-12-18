@@ -1,6 +1,6 @@
 {
   "name": "@megapandas/dsh-stock-research",
-  "version": "0.2.0-rc.5",
+  "version": "0.3.0",
   "description": "A multi-agent research plugin for DeepSeek Harness that analyzes individual A-share and US stocks using fixed data snapshots and saves evidence and reports for review.",
   "keywords": [
     "dsh",
