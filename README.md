@@ -22,7 +22,9 @@ Ask a question, run a quick or in-depth study, or revisit a past report. The mai
 
 Use Quick for an initial assessment. Deep tests the conclusions in more detail and usually takes more time and model calls.
 
-![A DSH chat showing a quick study of BYD and its data collection progress](assets/readme/research-start.png)
+These DSH Web screenshots show a completed BYD study from December 13, 2026. The figures and conclusions reflect that session only.
+
+![Original request and completed quick study task card for BYD](assets/readme/research-start.png)
 
 ## Getting started
 
@@ -87,13 +89,13 @@ Snapshots and diagnostics are stored in `collections/<UUID>.json` under the data
 
 For each table, the plugin checks the cache and enabled providers. It tries a fallback when a source fails or key data is incomplete. Each table has a time budget, with up to two rounds of requests for retryable network errors. The plugin selects a whole table from one provider and records the source and any gaps. Missing values remain missing if no suitable fallback is available.
 
-Expand the task card to inspect collection progress and execution history.
+During collection, expand the task card to inspect progress and execution history. The chat below shows the main agent reviewing the analysis, debate, valuation, and risks.
 
-![Expanded task card showing collection progress and execution history](assets/readme/collection-progress.png)
+![Stage reviews from the BYD study in DSH Web](assets/readme/stage-review.png)
 
 The main agent posts the finished report in chat.
 
-![Completed quick study and report in DSH](assets/readme/research-report.png)
+![Opening section of the BYD report delivered in chat](assets/readme/research-report.png)
 
 ### Financial analysis and valuation
 
@@ -120,9 +122,7 @@ Save your changes. Model and search settings apply to new tasks. Active studies 
 
 All listed providers except Xueqiu and the SEC are enabled by default. Public information searches also require a search backend in DSH. Coverage depends on the market, provider settings, and data availability.
 
-<img src="assets/readme/data-sources.png" alt="Stock Research data source settings with Xueqiu enabled" width="700">
-
-This example shows Xueqiu enabled.
+![Default data sources with Xueqiu and SEC disabled](assets/readme/data-sources.png)
 
 | Data | Providers and coverage |
 | --- | --- |
