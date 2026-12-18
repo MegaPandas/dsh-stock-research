@@ -1,167 +1,169 @@
 # DSH Stock Research
 
-**面向 A 股与美股的单股研究插件，为研究过程保留数据、证据与分析产物。**
+[简体中文](docs/README.zh-CN.md) · **English**
 
-基于 [deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）构建，支持从固定数据快照出发进行问答、快速研究、深度研究和复盘。研究由主 Agent 协调多个研究角色完成；插件不执行交易。
+**Research individual Chinese A-shares and US stocks in [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH).**
 
-[功能](#功能) · [安装](#安装) · [发起研究](#发起研究) · [常用命令](#常用命令) · [研究过程](#研究过程) · [配置](#配置) · [数据来源](#数据来源) · [故障排查](#故障排查) · [本地开发](#本地开发)
+Ask a question, run a quick or in-depth study, or revisit a past report. The main agent coordinates specialist agents working from fixed data snapshots. The plugin saves the evidence behind each report and never executes trades.
 
-## 功能
+[Features](#features) · [Installation](#installation) · [Start a study](#start-a-study) · [Commands](#commands) · [Research workflow](#research-workflow) · [Settings](#settings) · [Data sources](#data-sources) · [Troubleshooting](#troubleshooting) · [Local development](#local-development)
 
-- **个股问答**：基于采集到的数据快照回答具体问题。
-- **快速与深度研究**：主 Agent 组织分析、多空讨论和风险评估，分阶段验收并汇总报告。
-- **复盘与重跑**：基于既有研究记录复盘，或使用固定输入创建派生运行。
-- **保留研究依据**：保存数据快照、证据、产物和采集诊断，方便后续查阅。
+## Features
 
-| 研究方式 | 分析范围                                                             | 后续流程                                                 |
-| -------- | -------------------------------------------------------------------- | -------------------------------------------------------- |
-| 快速研究 | 市场、基本面、宏观、公开信息                                         | 一轮多空讨论，定价后综合评估风险                               |
-| 深度研究 | 市场、基本面、宏观、公开信息，并增加行业竞争和财务质量 | 一轮多空讨论，研究经理记录分歧处置，定价后分别评估财务、估值和事件风险 |
+- Ask specific questions about a stock using a snapshot of the available data.
+- Run a quick or deep study with specialist analysis, a bull and bear debate, and risk review.
+- Review an earlier study or replay it as a new run with the original inputs.
+- Inspect saved snapshots, evidence, reports, and collection diagnostics.
 
-快速研究适合形成初步判断；深度研究适合进一步检验判断，通常需要更多时间和模型调用。
+| Mode | Coverage | Review process |
+| --- | --- | --- |
+| Quick | Market data, fundamentals, macroeconomics, and public information | One round of debate, a pricing proposal, and a combined risk assessment |
+| Deep | Everything in Quick, plus industry competition and financial reporting quality | One round of debate, a research manager’s assessment of disagreements, a pricing proposal, and separate reviews of financial, valuation, and event risks |
 
-在聊天中提出需求后，任务卡显示研究进度：
+Use Quick for an initial assessment. Deep tests the conclusions in more detail and usually takes more time and model calls.
 
-![在 DSH 聊天中发起比亚迪快速研究，任务卡显示数据采集进度](assets/readme/research-start.png)
+![A DSH chat showing a quick study of BYD and its data collection progress](assets/readme/research-start.png)
 
-## 开始使用
+## Getting started
 
-### 安装
+### Installation
 
-[插件](https://www.npmjs.com/package/@megapandas/dsh-stock-research)需要 DSH `>=0.3.0-rc.1 <0.4.0`、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。
+The [plugin](https://www.npmjs.com/package/@megapandas/dsh-stock-research) requires DSH `>=0.3.0-rc.1 <0.4.0`, Node.js `^24.22.3 || >=26.13.1`, and pnpm.
 
-在 DSH 中配置模型与凭证，然后将最新版插件安装到目标 profile（以 `web` 为例）。
+Configure a model and credentials in DSH, then install the plugin into your target profile. This example uses `web`.
 
 ```bash
 dsh plugin --profile web add @megapandas/dsh-stock-research@latest
 ```
 
-安装后启动对应的 DSH profile；已运行的实例未自动加载插件时，重启后再使用。自定义 profile 需提供 Agent、工具、模型、命令、会话查询及本地子 Agent 等基础服务。
+Start the profile. If an existing instance does not load the plugin automatically, restart it. Custom profiles must provide agent, tool, model, command, session lookup, and local subagent services.
 
-### 发起研究
+### Start a study
 
-在 DSH 聊天中直接提出研究需求。
+Enter a request in DSH chat.
 
 ```text
-请对 002594.SZ 比亚迪做一次快速个股调研。
-请对 NASDAQ:NVDA 做一次深度调研，研究日期为 2026-10-23。
+Run a quick study of BYD (002594.SZ).
+Run a deep study of NASDAQ:NVDA as of 2026-10-23.
 ```
 
-研究在后台运行。主 Agent 收到阶段通知后检查结果，决定验收或要求修订，完成后在原会话交付报告。采集进度见任务卡，创建研究运行后可用 `/stock-status <runId>` 查看状态。
+Research runs in the background. The main agent reviews each stage, requests revisions when needed, and delivers the finished report in the same conversation. Follow collection progress on the task card. Once a run exists, use `/stock-status <runId>` to check its status.
 
-标的须包含交易所。A 股可用 `002594.SZ` 或 `CN:002594.SZ`，美股可用 `NASDAQ:NVDA` 或 `NYSE:IBM`。日期格式为 `YYYY-MM-DD`，不能晚于标的市场当地日期。
+Include the exchange in the ticker. Use `002594.SZ` or `CN:002594.SZ` for A-shares and `NASDAQ:NVDA` or `NYSE:IBM` for US stocks. Dates use `YYYY-MM-DD` and cannot be later than today in the stock’s local market.
 
-### 常用命令
+### Commands
 
-在聊天中输入命令，例如 `/stock-quick 002594.SZ 2026-10-23`。将尖括号内的参数替换为实际值，方括号表示可选参数。
+Enter commands in chat, for example `/stock-quick 002594.SZ 2026-10-23`. Replace angle brackets and their contents with actual values. Square brackets mark optional arguments.
 
-| 命令 | 用途 |
+`/stock-quick` and `/stock-deep` instruct the main agent to deliver the final response in Chinese.
+
+| Command | Purpose |
 | --- | --- |
-| `/stock-ask <标的> <日期> <问题>` | 基于采集快照回答问题 |
-| `/stock-quick <标的> <日期>` | 发起快速研究 |
-| `/stock-deep <标的> <日期>` | 发起深度研究 |
-| `/stock-status <runId>` | 查看研究状态、任务和阻塞原因 |
-| `/stock-resume <runId> <JSON>` | 解除指定阻塞并继续研究 |
-| `/stock-redo <runId> <taskId> [原因]` | 重做任务，使受影响的下游结果失效 |
-| `/stock-cancel <runId>` | 取消研究 |
-| `/stock-recover <runId> <JSON>` | 标记宿主中断后已停止的任务尝试 |
-| `/stock-review <runId> <复盘日期> <问题>` | 保存独立复盘记忆 |
-| `/stock-replay <runId>` | 使用固定输入创建派生运行 |
+| `/stock-ask <ticker> <date> <question>` | Answer a question from the collected snapshot |
+| `/stock-quick <ticker> <date>` | Start a quick study |
+| `/stock-deep <ticker> <date>` | Start a deep study |
+| `/stock-status <runId>` | Show tasks, status, and reasons for any blocks |
+| `/stock-resume <runId> <JSON>` | Clear specified blocks and continue |
+| `/stock-redo <runId> <taskId> [reason]` | Repeat a task and invalidate dependent results |
+| `/stock-cancel <runId>` | Cancel a study |
+| `/stock-recover <runId> <JSON>` | Record which interrupted task attempts have stopped |
+| `/stock-review <runId> <reviewDate> <question>` | Save a separate review of a past study |
+| `/stock-replay <runId>` | Create a new run with fixed inputs |
 
-恢复命令的 JSON 参数见[研究中断](#研究中断)。
+See [Interrupted research](#interrupted-research) for recovery JSON examples.
 
-`/stock-gc all` 清除缓存、研究运行、草稿和复盘数据，保留 `collections/` 中的独立采集快照与诊断。任务运行时不可执行清理；清除后的研究记录无法再用于复盘或重跑。
+**Data deletion** — `/stock-gc all` clears the cache, runs, drafts, and reviews. It preserves standalone snapshots and diagnostics in `collections/`. Cleanup is unavailable while tasks are running. Deleted runs can no longer be reviewed or replayed.
 
-## 研究过程
+## Research workflow
 
-### 数据采集与报告
+### Data collection and reporting
 
-1. 问答和研究先**采集数据**，取得必需日线后采集其余数据，保存快照和诊断。
-2. 研究子 Agent 使用固定输入**分析数据**，分章节撰写报告，确认交接内容后统一提交。
-3. 多空讨论后，定价经理提交**定价方案**。风控和决策经理使用同一份已验收方案。修改定价或情景时，需重新评估受影响的风险与决策。
-4. 主 Agent **逐阶段验收**。决策稿通过后，程序保存决策和报告，主 Agent 在原会话交付结果。
+1. The plugin collects the required daily prices first, then the remaining datasets. It saves snapshots and diagnostics for both questions and studies.
+2. Specialist agents analyze fixed inputs, draft reports section by section, and confirm their handoff notes before submission.
+3. After the debate, the pricing manager submits a proposal. The risk reviewers and decision manager use the same approved version. Changing prices or scenarios triggers a fresh review of affected risks and decisions.
+4. The main agent reviews each stage. Once the decision draft is approved, the plugin saves the decision and report. The main agent delivers the result in chat.
 
-采集结果和诊断保存在数据目录的 `collections/<UUID>.json` 中，正式研究另行保存其使用的固定输入。公开信息搜索由研究角色按需执行，额度耗尽后需要审批；搜索多次被拒时暂停，由用户或主 Agent 判断是否恢复。
+Snapshots and diagnostics are stored in `collections/<UUID>.json` under the data directory. Each study also saves its own fixed inputs. Public information searches require approval after the approval-free allowance is exhausted. Repeated denials pause searches until the user or main agent decides to resume them.
 
-每张表按已启用的来源及缓存选择结果；来源失败或核心数据不完整时尝试备用。采集受每表时间预算约束，可重试的网络错误最多尝试两轮。结果按整表采用，记录实际来源和缺口，不跨来源拼接数值；没有可用备用源时保留缺口。
+For each table, the plugin checks the cache and enabled providers. It tries a fallback when a source fails or key data is incomplete. Each table has a time budget, with up to two rounds of requests for retryable network errors. The plugin selects a whole table from one provider and records the source and any gaps. Missing values remain missing if no suitable fallback is available.
 
-展开任务卡可以查看采集进度和执行记录：
+Expand the task card to inspect collection progress and execution history.
 
-![研究任务卡展开后显示采集进度和执行记录](assets/readme/collection-progress.png)
+![Expanded task card showing collection progress and execution history](assets/readme/collection-progress.png)
 
-研究完成后，主 Agent 在聊天中交付报告：
+The main agent posts the finished report in chat.
 
-![已完成的快速研究任务及报告示例](assets/readme/research-report.png)
+![Completed quick study and report in DSH](assets/readme/research-report.png)
 
-### 财务分析与估值
+### Financial analysis and valuation
 
-财务快照包含派生指标及其计算口径，包括 TTM、单季度、同比、利润率和历史倍数统计。研究使用估值引擎，根据业务和数据选择模型并提供预测依据；计算输入、步骤、算法版本和结果随研究保存，报告通过计算编号引用结果。
+Financial snapshots include trailing twelve months (TTM), individual quarters, year-over-year changes, margins, historical valuation multiples, and the calculation basis for each. Research agents select models suited to the business and available data and explain their forecasts. The valuation engine saves inputs, steps, algorithm versions, and results. Reports reference those results by calculation ID.
 
-研究区分研究日内在价值与目标日市场定价，并结合预期差及催化剂解释预测与估值。折现模型按实际天数计算，剔除价值日期之前的现金流；负股权残值保留为偿付分析的依据。
+The analysis distinguishes intrinsic value on the research date from expected market pricing on the target date. It explains how expectations and catalysts affect the forecast. Discounted cash flow models use actual day counts and exclude cash flows before the valuation date. Negative residual equity values are retained for solvency analysis.
 
-## 配置
+## Settings
 
-在 DSH Web 界面打开 **设置 → 股票研究**，可按需调整以下选项：
+Open **Settings → Stock Research** (设置 → 股票研究) in DSH Web.
 
-| 选项               | 用途与默认行为                                                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 研究模型与思考强度 | 配置研究子 Agent 使用的模型；默认继承主 Agent 的会话设置。主 Agent 始终使用当前会话模型。                                                                          |
-| 免审批搜索次数     | 公开信息角色默认有 8 次免审批搜索，续聊保留使用量，redo 重置。超额后逐次审批，设为 0 时每次都需审批；搜索后端由 DSH 配置。                                         |
-| 数据来源           | 控制行情、财务、宏观、基准和公开信息来源。雪球默认关闭，启用时须填写 Cookie；SEC 默认关闭，启用时须提供请求身份、有效联系方式以及已确认的股票 ID 与十位 CIK 映射。 |
-| 数据目录           | 使用本机文件系统保存缓存、采集快照、研究记录和复盘记忆，通常为 `~/.dsh/stock-research`，随 DSH 数据目录变化。切换目录不会迁移原有数据。                            |
-| 网络与缓存         | 调整请求超时、最大并发、最小间隔、缓存容量及各类数据的缓存有效期。缓存过期不删除已保存的研究记录。                                                                 |
-| 数据新鲜度         | 设置行情、财务和宏观数据的新鲜度阈值；超过阈值的数据会标记为陈旧。                                                                                                 |
+| Setting | Behavior and defaults |
+| --- | --- |
+| Research model and reasoning effort | Subagents inherit the main agent’s session settings unless configured separately. The main agent always uses the current session model. |
+| Searches without approval | The public information analyst gets 8 searches by default. Follow-ups retain the count. Redoing the task resets it. Further searches require individual approval. Set the allowance to 0 to require approval every time. |
+| Data sources | Select providers for prices, financials, macro data, benchmarks, and public information. Xueqiu requires cookies. SEC access requires a request identity, valid contact information, and a verified mapping from stock IDs to ten-digit CIKs. |
+| Data directory | Local storage for caches, snapshots, runs, and reviews. The default follows the DSH data directory, typically `~/.dsh/stock-research`. Changing it leaves existing data in place. |
+| Network and cache | Set request timeouts, concurrency, minimum request intervals, cache capacity, and expiration by dataset. Cache expiration leaves saved runs intact. |
+| Data freshness | Set thresholds for flagging stale market, financial, and macroeconomic data. |
 
-修改后需保存。模型与搜索额度对新任务生效，在途研究保留启动时的设置；数据目录、来源、网络与缓存等资源配置需在研究空闲时保存，并在下一次研究操作前应用。
+Save your changes. Model and search settings apply to new tasks. Active studies keep their original settings. Save changes to the data directory, providers, network, and cache while research is idle. They take effect before the next research operation.
 
-## 数据来源
+## Data sources
 
-插件通过以下来源获取数据；雪球和 SEC 默认关闭，其余来源在默认配置中启用。公开信息搜索还需要在 DSH 中配置搜索后端。实际采集内容取决于市场、来源设置及数据可用性。
+All listed providers except Xueqiu and the SEC are enabled by default. Public information searches also require a search backend in DSH. Coverage depends on the market, provider settings, and data availability.
 
-<img src="assets/readme/data-sources.png" alt="股票研究设置中的数据来源选项" width="700">
+<img src="assets/readme/data-sources.png" alt="Stock Research data source settings with Xueqiu enabled" width="700">
 
-图中已启用雪球。
+This example shows Xueqiu enabled.
 
-| 数据           | 来源与用途                                                                                                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 行情与估值     | 东方财富提供 A 股行情和估值；Yahoo Finance 提供美股行情及部分市场基准；腾讯行情和新浪财经提供部分行情查询或备用数据；雪球可作为 A 股行情和四组外汇原生 K 线的备用来源。        |
-| 财务           | 东方财富和新浪财经提供 A 股财务数据，雪球可作为固定财务采集的备用来源。美国证券交易委员会（SEC）可提供美股发行人标准财务字段，默认关闭，启用前须配置请求身份、联系方式及 CIK。 |
-| 宏观与市场基准 | 东方财富提供中国宏观及部分指数、汇率、黄金和国债数据；商务部数据中心提供社融数据；FRED 提供美国宏观序列；部分市场基准使用 Yahoo Finance。                                      |
-| 公开信息       | 通过 DSH 配置的搜索服务获取，具体搜索后端由宿主决定。                                                                                                                          |
+| Data | Providers and coverage |
+| --- | --- |
+| Prices and valuation | Eastmoney provides A-share prices and valuations. Yahoo Finance provides US prices and selected benchmarks. Tencent and Sina Finance support selected queries and fallback data. Xueqiu offers backup A-share prices and native bars for four currency pairs. |
+| Financial statements | Eastmoney and Sina Finance cover A-shares. Xueqiu is a fallback for financial data collection. The US Securities and Exchange Commission (SEC) provides selected standardized fields for US issuers when configured. |
+| Macroeconomics and benchmarks | Eastmoney supplies Chinese macro data and selected indices, exchange rates, gold prices, and sovereign yields. China’s Ministry of Commerce data center provides aggregate financing data. FRED supplies US macro series. Yahoo Finance covers selected benchmarks. |
+| Public information | DSH routes searches to the configured backend. |
 
-美股固定采集覆盖日线、美国宏观序列和启用 SEC 后可取得的部分标准财务字段。完整财务比率、估值以及周线、月线仍需另行取得。
+For US stocks, fixed collection covers daily prices, US macro series, and selected financial fields when SEC access is enabled. Full financial ratios, valuations, and weekly and monthly bars require separate sources.
 
-### 雪球备用来源
+### Xueqiu fallback
 
-在 **设置 → 股票研究 → 数据来源** 启用雪球，将已登录雪球 Cookie 中 `xq_a_token`、`u`、`xq_is_login` 的值分别填入三个输入框，无需手动拼接。插件不会自动获取 Cookie，失效后需手动更新。Cookie 随宿主配置保存，请勿放入研究对话或提交到代码仓库。
+Enable Xueqiu (雪球) under **Settings → Stock Research → Data Sources**. Copy the values of `xq_a_token`, `u`, and `xq_is_login` from a signed-in Xueqiu session into their separate fields. The plugin does not retrieve cookies automatically. Update expired values manually. DSH stores them in its configuration. Keep them out of chat and source control.
 
-雪球备用覆盖 A 股日、周、月线、最新报价、财务指标和三张财务明细表，以及 USD/CNY、USD/CNH、EUR/USD、USD/JPY 的原生日、周、月 K 线。个股 K 线在东方财富、腾讯和新浪之后尝试雪球；外汇在主源之后先尝试雪球，再使用其他已配置备用源。雪球不采集讨论、文章或情绪数据。
+Xueqiu covers daily, weekly, and monthly A-share bars, latest quotes, financial indicators, and detailed financial statements. It also supplies native daily, weekly, and monthly bars for USD/CNY, USD/CNH, EUR/USD, and USD/JPY. For equity bars, the plugin tries Xueqiu after Eastmoney, Tencent, and Sina. For foreign exchange, it tries Xueqiu immediately after the primary source. It does not collect Xueqiu discussions, articles, or sentiment data.
 
-财务三表从东方财富 F10 明细或雪球明细取得，覆盖债务、营运资本、利润构成和现金流。折旧摊销补充法、租赁负债及使用权资产由 F10 提供；雪球未提供的字段保持为空。财务披露时间及历史修订状态标记为未验证。
+Eastmoney F10 and Xueqiu provide balance sheets, income statements, and cash flow statements covering debt, working capital, earnings components, and cash flows. F10 supplies supplementary depreciation and amortization figures, lease liabilities, and right-of-use assets. Fields absent from Xueqiu remain empty. Disclosure times and historical revisions are marked as unverified.
 
-## 故障排查
+## Troubleshooting
 
-### 数据目录被占用
+### Data directory in use
 
-出现 `Cannot acquire data-root writer lock` 时，检查是否有其他 DSH 实例使用同一数据目录。写权限由 SQLite 单写者事务管理，进程退出（包括强制退出）后自动释放；`.writer.lock` 文件保留，不需要删除。
+If you see `Cannot acquire data-root writer lock`, check whether another DSH instance is using the same data directory. SQLite releases the single-writer lock when the process exits, even after a forced shutdown. Leave the `.writer.lock` file in place.
 
-### 研究中断
+### Interrupted research
 
-重启 DSH 后需手动恢复研究。可让主 Agent 协助处理，也可按以下步骤操作。
+After a DSH restart, ask the main agent to help restore the study or recover it manually.
 
-1. 用 `/stock-status <runId>` 核对任务、尝试编号和阻塞原因。
-2. 确认遗留的执行已停止后，用 `/stock-recover <runId> [{"taskId":"<任务ID>","attempt":1}]` 登记中断。将示例中的任务 ID 和尝试编号换成实际值。
-3. 解决阻塞后，用 `/stock-resume <runId> {"resolvedReasonIds":["<原因ID>"],"instructions":[]}` 继续。只列出已解决的原因，没有需要解除的原因时使用空数组。失败任务可用 `/stock-redo` 重做。
+1. Run `/stock-status <runId>` to check task IDs, attempt numbers, and reasons for any blocks.
+2. Confirm that the interrupted attempts have stopped. Record them with `/stock-recover <runId> [{"taskId":"<taskId>","attempt":1}]`. Substitute the actual task ID and attempt number.
+3. After resolving the blockers, run `/stock-resume <runId> {"resolvedReasonIds":["<reasonId>"],"instructions":[]}`. List only resolved IDs. Use an empty array if there are none to clear. Use `/stock-redo` to retry failed tasks.
 
-### 运行版本不可用
+### Run version unavailable
 
-升级时保留原数据目录。已完成的 `stateVersion=4` 或 `5` 研究可凭原运行 ID 查询状态、读取报告和进行复盘。继续、重做和重放要求兼容的执行记录，版本不匹配时返回 `VERSION_UNAVAILABLE`。需要访问不受支持的历史记录时，可使用生成该记录的插件版本读取原数据目录。
+Keep the original data directory during upgrades. For completed studies with `stateVersion=4` or `5`, use the original run ID to check status, read the report, or conduct a review. Resuming, redoing, and replaying require compatible execution records. A mismatch returns `VERSION_UNAVAILABLE`. To read an unsupported record, use the plugin version that created it with the original data directory.
 
-## 本地开发
+## Local development
 
-技术文档由独立仓库维护。将文档仓库检出到项目的 `docs/` 目录后，从 `docs/README.md` 查阅架构、接口和开发脚本。
+The technical documentation lives in a separate repository. If you have it checked out under `technical-docs/`, start with `technical-docs/README.md` for architecture, interfaces, and development scripts.
 
-开发用 DSH SDK 固定为 **0.3.0-rc.4**。在项目目录安装依赖并执行构建和检查：
+Development uses DSH SDK **0.3.0-rc.4**. Run these commands from the project root.
 
 ```bash
 npm ci
@@ -173,33 +175,33 @@ npm run format:check
 npm run test:package
 ```
 
-`test:package` 检查构建产物与包入口。需要验证真实宿主装配时，构建后运行 `npm run test:runtime-package` 和 `npm run test:application-package`；角色准备性能可用 `npm run bench:roles` 测量，该基准不调用模型或数据源。
+`test:package` checks build output and package entry points. After building, use `npm run test:runtime-package` and `npm run test:application-package` to check integration with the host. Run `npm run bench:roles` to measure role preparation without calling models or data providers.
 
-`npm run test:install` 将构建产物打包，在临时目录安装开发依赖锁定的 DSH 版本并启动独立宿主，验证插件装配、工具、设置和公开信息子代理的派工与续跑取消。
+`npm run test:install` packs the build, installs the pinned DSH version in a temporary directory, and starts an isolated host. It checks plugin loading, tools, settings, and dispatch, resumption, and cancellation of the public information subagent.
 
-从源码安装时，运行 `npm pack` 生成包含构建产物的归档，再安装到目标 profile：
+To install from source, create a package archive and add it to the target profile.
 
 ```bash
 npm pack
-dsh plugin --profile web add "/绝对路径/megapandas-dsh-stock-research-<版本>.tgz"
+dsh plugin --profile web add "/absolute/path/megapandas-dsh-stock-research-<version>.tgz"
 ```
 
-将示例路径替换为 `npm pack` 输出的归档路径。`npm pack` 会通过 `prepack` 自动构建。
+Replace the example path with the archive path printed by `npm pack`. The `prepack` hook builds the project automatically.
 
-### 单独采集数据
+### Standalone data collection
 
-以下脚本仅支持显式指定的沪深 A 股代码，使用脚本内的来源配置采集数据，不读取 DSH 界面设置，也不调用模型。先完成构建，再运行：
+After building, use the following script for A-shares listed in Shanghai or Shenzhen. Specify the exchange explicitly. The script uses its own provider configuration, ignores DSH Web settings, and makes no model calls.
 
 ```bash
 npm run collect:data -- SH.600519 2026-10-27 /tmp/stock-collection
 ```
 
-输出目录须不存在。结果包含快照、汇总、逐表数据、请求记录和原始响应；来源失败及覆盖不足分别保存在失败清单和缺口中。
+The output directory must not already exist. It will contain the snapshot, summary, individual tables, request logs, and raw responses. Provider failures and coverage gaps are recorded separately.
 
-## 参考与致谢
+## Acknowledgments
 
-项目基于 [deepseek-harness](https://github.com/deepseek-ai/deepseek-harness) 开发，研究思路参考了 [TradingAgents](https://github.com/TauricResearch/TradingAgents)。
+Built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). The research workflow draws on [TradingAgents](https://github.com/TauricResearch/TradingAgents).
 
-## 许可证
+## License
 
 [MIT](LICENSE)

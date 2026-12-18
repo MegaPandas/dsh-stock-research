@@ -76,6 +76,8 @@
   },
   "files": [
     "dist",
+    "docs/README.zh-CN.md",
+    "assets/readme",
     "cordis.patch.yml"
   ],
   "dsh": {

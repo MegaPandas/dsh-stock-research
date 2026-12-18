@@ -3,7 +3,7 @@
   "reviewedAt": "2026-10-29",
   "language": "en",
   "purpose": "Valuation method reference for research roles. Use research data for current parameters and tool schemas for execution and report submission.",
-  "guide": "docs/valuation-methods.md",
+  "guide": "technical-docs/valuation-methods.md",
   "selectionBasis": "Project guidance synthesized from the listed literature. Methods can be combined; business-type and lifecycle labels can overlap.",
   "conventions": {
     "timing": "Provide forecastStartDate and each period's endDate. Flows are full-period totals, assumed uniform within each period. Code removes elapsed portions and discounts at period-end; Gordon terminal value annualizes the final period's flow.",

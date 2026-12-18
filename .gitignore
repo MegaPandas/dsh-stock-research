@@ -14,5 +14,5 @@ coverage/
 /.agents/
 /.codex/
 
-# Documentation is managed in a separate local repository
-/docs/
+# Technical documentation is managed in a separate local repository
+/technical-docs/

@@ -2,7 +2,7 @@ import type { ISOTime, LocalDate, Security } from "../contracts/data.js";
 import { chinaIndexSessionEnd, sessionEnd } from "./market-session.js";
 
 const DAY_MS = 86_400_000;
-// Exchange notices and exceptional closures are linked in docs/market-sources.md.
+// Exchange notices and exceptional closures are linked in technical-docs/market-sources.md.
 const HOLIDAYS = {
   CN: new Set([
     "2024-01-01",
