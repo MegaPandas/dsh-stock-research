@@ -24,7 +24,7 @@
 
 以下研究截图来自 2026 年 12 月 13 日的比亚迪快速研究会话。图中数据和结论仅反映当次研究。
 
-![DSH Web 中的比亚迪研究请求和已完成的任务卡](../assets/readme/research-start.png)
+![DSH Web 中的比亚迪研究请求和已完成的任务卡](../assets/readme/byd-completed-task.png)
 
 ## 开始使用
 
@@ -95,7 +95,7 @@ dsh plugin --profile web add @megapandas/dsh-stock-research@latest
 
 研究完成后，主 Agent 在聊天中交付报告：
 
-![聊天中交付的比亚迪快速调研研报开头](../assets/readme/research-report.png)
+![聊天中交付的比亚迪快速调研研报开头](../assets/readme/byd-report.png)
 
 ### 财务分析与估值
 
@@ -122,7 +122,7 @@ dsh plugin --profile web add @megapandas/dsh-stock-research@latest
 
 插件通过以下来源获取数据；雪球和 SEC 默认关闭，其余来源在默认配置中启用。公开信息搜索还需要在 DSH 中配置搜索后端。实际采集内容取决于市场、来源设置及数据可用性。
 
-![数据来源默认设置，雪球和 SEC 未启用](../assets/readme/data-sources.png)
+![数据来源默认设置，雪球和 SEC 未启用](../assets/readme/default-providers.png)
 
 | 数据           | 来源与用途                                                                                                                                                                     |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

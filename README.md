@@ -24,7 +24,7 @@ Use Quick for an initial assessment. Deep tests the conclusions in more detail a
 
 These DSH Web screenshots show a completed BYD study from December 13, 2026. The figures and conclusions reflect that session only.
 
-![Original request and completed quick study task card for BYD](assets/readme/research-start.png)
+![Original request and completed quick study task card for BYD](assets/readme/byd-completed-task.png)
 
 ## Getting started
 
@@ -95,7 +95,7 @@ During collection, expand the task card to inspect progress and execution histor
 
 The main agent posts the finished report in chat.
 
-![Opening section of the BYD report delivered in chat](assets/readme/research-report.png)
+![Opening section of the BYD report delivered in chat](assets/readme/byd-report.png)
 
 ### Financial analysis and valuation
 
@@ -122,7 +122,7 @@ Save your changes. Model and search settings apply to new tasks. Active studies 
 
 All listed providers except Xueqiu and the SEC are enabled by default. Public information searches also require a search backend in DSH. Coverage depends on the market, provider settings, and data availability.
 
-![Default data sources with Xueqiu and SEC disabled](assets/readme/data-sources.png)
+![Default data sources with Xueqiu and SEC disabled](assets/readme/default-providers.png)
 
 | Data | Providers and coverage |
 | --- | --- |
