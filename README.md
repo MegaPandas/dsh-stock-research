@@ -40,7 +40,7 @@ Configure a model and credentials in DSH. If the latest release supports your DS
 dsh plugin --profile web add @megapandas/dsh-stock-research@latest
 ```
 
-If `@latest` targets a newer DSH series, replace it with an exact [published version](https://www.npmjs.com/package/@megapandas/dsh-stock-research?activeTab=versions) or the tag for your series (e.g. `@dsh-0.3`, when available).
+If `@latest` targets a newer DSH series, replace it with an exact [published version](https://www.npmjs.com/package/@megapandas/dsh-stock-research?activeTab=versions), such as `@0.3.0` for DSH `0.3.x`.
 
 Start the profile. If an existing instance does not load the plugin automatically, restart it. Custom profiles must provide agent, tool, model, command, session lookup, and local subagent services.
 
@@ -194,7 +194,7 @@ Replace the example path with the archive path printed by `npm pack`. The `prepa
 
 ### Release versions
 
-Use `package.json` as the version source. Start each DSH series at patch `0` and increment the patch for each subsequent plugin release. Keep `engines.dsh` and the DSH peer ranges in sync. Run `npm test` to check the version and SDK compatibility. When publishing, point `dsh-<major>.<minor>` at the recommended release for that series and reserve `latest` for the overall recommendation.
+Use `package.json` as the version source. Start each DSH series at patch `0` and increment the patch for each subsequent plugin release. Keep `engines.dsh` and the DSH peer ranges in sync. Run `npm test` to check the version and SDK compatibility. Maintain a single npm tag, `latest`, for the recommended release.
 
 ### Standalone data collection
 

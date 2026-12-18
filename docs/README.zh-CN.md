@@ -40,7 +40,7 @@
 dsh plugin --profile web add @megapandas/dsh-stock-research@latest
 ```
 
-如果 `@latest` 对应的插件要求更新的 DSH 版本，请将它替换为[已发布的具体版本](https://www.npmjs.com/package/@megapandas/dsh-stock-research?activeTab=versions)。如果 npm 上已有对应系列的标签，也可以使用该标签（如 `@dsh-0.3`）。
+如果 `@latest` 对应的插件要求更新的 DSH 版本，请将它替换为[已发布的具体版本](https://www.npmjs.com/package/@megapandas/dsh-stock-research?activeTab=versions)，例如 DSH `0.3.x` 可选用 `@0.3.0`。
 
 安装后启动对应的 DSH profile；已运行的实例未自动加载插件时，重启后再使用。自定义 profile 需提供 Agent、工具、模型、命令、会话查询及本地子 Agent 等基础服务。
 
@@ -194,7 +194,7 @@ dsh plugin --profile web add "/绝对路径/megapandas-dsh-stock-research-<版�
 
 ### 发布版本
 
-插件版本以 `package.json` 为准。切换 DSH 版本系列时，第三位从 `0` 开始，之后每次发布插件时递增。保持 `engines.dsh` 与 DSH 各项 peer 依赖的兼容范围一致，运行 `npm test` 检查版本号与 SDK 兼容性。发布时，用 `dsh-<主版本>.<次版本>` 标记该系列的推荐版本，`latest` 指向面向所有用户的默认推荐版本。
+插件版本以 `package.json` 为准。切换 DSH 版本系列时，第三位从 `0` 开始，之后每次发布插件时递增。保持 `engines.dsh` 与 DSH 各项 peer 依赖的兼容范围一致，运行 `npm test` 检查版本号与 SDK 兼容性。npm 只维护一个标签 `latest`，指向当前推荐版本。
 
 ### 单独采集数据
 
