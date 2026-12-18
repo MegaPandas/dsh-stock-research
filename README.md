@@ -157,7 +157,7 @@ dsh plugin --profile web add @megapandas/dsh-stock-research@latest
 
 技术文档由独立仓库维护。将文档仓库检出到项目的 `docs/` 目录后，从 `docs/README.md` 查阅架构、接口和开发脚本。
 
-开发用 DSH SDK 固定为 **0.3.0-rc.1**。在项目目录安装依赖并执行构建和检查：
+开发用 DSH SDK 固定为 **0.3.0-rc.4**。在项目目录安装依赖并执行构建和检查：
 
 ```bash
 npm ci
