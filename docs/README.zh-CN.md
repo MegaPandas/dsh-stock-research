@@ -212,4 +212,4 @@ npm run collect:data -- SH.600519 2026-10-27 /tmp/stock-collection
 
 ## 许可证
 
-[MIT](../LICENSE)
+[MITNC-1.0](../LICENSE)

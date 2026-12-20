@@ -212,4 +212,4 @@ Built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). Th
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE)
